@@ -888,6 +888,11 @@ class TestHandleUpdate:
         await client._handle_update(self._body_msg(client, other_id))
         await client._handle_update(self._body_msg(client, [b"\x09", b"\x01"]))  # too short
 
+        # A part lost on the way: part 3 must not be glued to part 1.
+        skipped = [b"\x09", b"\x11\x22\x33\x44", b"\x03", b"\x01", b"\x48", b"\x02"]
+        await client._handle_update(self._body_msg(client, first))
+        await client._handle_update(self._body_msg(client, skipped))
+
         assert "12345678" not in client.hub_states
         assert client._body_parts == {}
 

@@ -402,8 +402,9 @@ class HtsClient:
         self._hub_command_trace_until = 0.0
         # (hub, body kind) whose layout line is already in the debug log (#709).
         self._body_layout_logged: set[tuple[str, int]] = set()
-        # Parts of a body still arriving: (hub, body kind) -> (settings id, params so far).
-        self._body_parts: dict[tuple[str, int], tuple[bytes, list[bytes]]] = {}
+        # Parts of a body still arriving:
+        # (hub, body kind) -> (settings id, last part number, params so far).
+        self._body_parts: dict[tuple[str, int], tuple[bytes, int, list[bytes]]] = {}
 
     # ------------------------------------------------------------------
     # Properties
@@ -1667,23 +1668,24 @@ class HtsClient:
         A body message is ``[sub_key, settings id (4 bytes), part number,
         last-part flag, params...]``. A small installation gets one part; a
         large one gets several, and a row can be cut between two of them, so
-        nothing is read until the last part arrives. A part that does not
-        continue the body being collected drops it; the next request starts
+        nothing is read until the last part arrives. A part that is not the
+        next one of the body being collected drops it; the next request starts
         again from part 1.
         """
         if len(params) < 4 or len(params[2]) != 1 or len(params[3]) != 1:
             return None
         key = (hub_id, sub_key)
-        if params[2][0] == 1:
+        part = params[2][0]
+        if part == 1:
             collected: list[bytes] = []
         else:
             held = self._body_parts.pop(key, None)
-            if held is None or held[0] != params[1]:
+            if held is None or held[0] != params[1] or held[1] + 1 != part:
                 return None
-            collected = held[1]
+            collected = held[2]
         collected.extend(params[4:])
         if params[3][0] == 0:
-            self._body_parts[key] = (params[1], collected)
+            self._body_parts[key] = (params[1], part, collected)
             return None
         self._body_parts.pop(key, None)
         return collected
