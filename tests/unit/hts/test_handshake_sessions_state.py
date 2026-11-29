@@ -164,7 +164,18 @@ async def test_a_status_body_is_merged_into_what_was_known_about_that_hub() -> N
         link=10,
         flags=0,
         msg_type=MsgType.UPDATES,
-        payload=tlv_encode([b"\x09", bytes.fromhex("12345678"), b"\x48", b"\x02"]),
+        payload=tlv_encode(
+            [
+                b"\x09",
+                b"\x72\xa3\xfd\xaf",
+                b"\x01",
+                b"\x01",
+                b"\x21",
+                bytes.fromhex("12345678"),
+                b"\x48",
+                b"\x02",
+            ]
+        ),
     )
     with patch(f"{_CLIENT}.parse_hub_params", return_value=merged) as parse:
         await client._handle_update(body)

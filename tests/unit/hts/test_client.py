@@ -490,6 +490,10 @@ class TestHandleUpdate:
             payload=tlv_encode(
                 [
                     b"\x09",
+                    b"\x72\xa3\xfd\xaf",  # settings id
+                    b"\x01",  # part 1
+                    b"\x01",  # last part
+                    b"\x21",
                     bytes.fromhex("12345678"),
                     b"\x48",
                     b"\x02",
@@ -758,6 +762,10 @@ class TestHandleUpdate:
             payload=tlv_encode(
                 [
                     b"\x09",  # sub_key 9 = STATUS_BODY
+                    b"\x72\xa3\xfd\xaf",  # settings id
+                    b"\x01",  # part 1
+                    b"\x01",  # last part
+                    b"\x21",
                     bytes.fromhex("12345678"),
                     b"\x37",  # firmware version ...
                     b"2.41.116",
@@ -775,50 +783,113 @@ class TestHandleUpdate:
         assert "MySecretNet" not in caplog.text
         assert "2.41.116" not in caplog.text
 
-    @pytest.mark.asyncio
-    async def test_body_layout_is_logged_once_in_arrival_order(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """#709: show the body as it arrived, not as the row walk read it.
-
-        A Hub 2 (4G) gave an 8-key hub row followed by an id no device has,
-        and the per-row lines could not say what sat in between. Short
-        params in hex and in order, long ones as a length, text masked, and
-        only once per connection: the status body repeats every minute.
-        """
-        client = _make_client()
-        client._hubs = [MagicMock(hub_id="12345678")]
-        msg = HtsMessage(
+    @staticmethod
+    def _body_msg(client: HtsClient, params: list[bytes]) -> HtsMessage:
+        return HtsMessage(
             sender=0x12345678,
             receiver=client._sender_id,
             seq_num=1,
             link=10,
             flags=0,
             msg_type=MsgType.UPDATES,
-            payload=tlv_encode(
-                [
-                    b"\x09",
-                    bytes.fromhex("12345678"),
-                    b"\x03",
-                    b"\x7f",
-                    bytes.fromhex("88ec3777"),  # a 4-byte param where a key should be
-                    b"\x27",
-                    b"MySecretNet",
-                    b"\x23",
-                    bytes.fromhex("0000c0a8010a0000"),  # long and not text: length only
-                ]
-            ),
+            payload=tlv_encode(params),
+        )
+
+    @pytest.mark.asyncio
+    async def test_hub_row_is_found_by_type_wherever_it_sits(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """#709: on some hubs a detector's row comes first, not the hub's.
+
+        The first row has no separator before it, so reading "the first 4-byte
+        param is a row id" filed that detector under the settings id and took
+        another object carrying the hub's id for the hub. Rows are
+        [type, id, key, value, ...] split by fefe; the hub's is type 0x21.
+        """
+        seen: list[tuple[str, dict[int, bytes]]] = []
+        client = _make_client()
+        client._on_device_kv = lambda _hub, did, kvs, *, from_body=False: seen.append((did, kvs))
+        client._hubs = [MagicMock(hub_id="12345678")]
+        hub = bytes.fromhex("12345678")
+        msg = self._body_msg(
+            client,
+            [
+                b"\x09",
+                b"\x88\xec\x37\x77",  # settings id
+                b"\x01",  # part 1
+                b"\x01",  # last part
+                b"\x0f",  # a DoorProtect Plus first; its id is printable bytes
+                b"0Vi`",
+                b"\x04",
+                b"\x00",
+                b"\xfe\xfe",
+                b"\x2b",  # another object that carries the hub's id
+                hub,
+                b"\x03",
+                b"\x7f",
+                b"\xfe\xfe",
+                b"\x21",  # the hub
+                hub,
+                b"\x48",
+                b"\x02",
+                b"\x01\x0f",  # 2-byte key: skipped
+                b"\x00",
+                b"\xbc",
+                b"\x00",
+                b"\xfd\xfd",  # section mark: the rest of the row is not key/value
+                b"\x50",
+                b"\x01",
+            ],
         )
 
         with caplog.at_level(logging.DEBUG):
             await client._handle_update(msg)
             await client._handle_update(msg)
 
-        lines = [r.getMessage() for r in caplog.records if "layout" in r.getMessage()]
+        assert ("30566960", {0x04: b"\x00"}) in seen
+        assert "12345678" in client.hub_states
+        lines = [r.getMessage() for r in caplog.records if " rows " in r.getMessage()]
         assert lines == [
-            "Hub 12345678: STATUS_BODY layout, first 9 of 9 params: "
-            "09 12345678 03 7f 88ec3777 27 <11b> 23 <8b>"
+            "Hub 12345678: STATUS_BODY has 21 params in 3 rows "
+            "(object type x rows: 0fx1 21x1 2bx1), hub row has 2 keys"
         ]
+        assert "parsed 2 keys from STATUS_BODY: 0x48,0xbc" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_body_in_several_parts_is_read_once_complete(self) -> None:
+        """A large installation gets its body in parts, and a row can be cut between two."""
+        seen: list[tuple[str, dict[int, bytes]]] = []
+        client = _make_client()
+        client._on_device_kv = lambda _hub, did, kvs, *, from_body=False: seen.append((did, kvs))
+        client._hubs = [MagicMock(hub_id="12345678")]
+        sid, dev = b"\x11\x22\x33\x44", bytes.fromhex("AABBCCDD")
+        part1 = [b"\x05", sid, b"\x01", b"\x00", b"\x21", bytes.fromhex("12345678")]
+        part2 = [b"\x05", sid, b"\x02", b"\x01", b"\x48", b"\x02", b"\xfe\xfe", b"\x01", dev]
+        part2 += [b"\x02", b"\x15"]
+
+        await client._handle_update(self._body_msg(client, part1))
+        assert "12345678" not in client.hub_states
+        await client._handle_update(self._body_msg(client, part2))
+
+        assert "12345678" in client.hub_states
+        assert seen == [("AABBCCDD", {0x02: b"\x15"})]
+
+    @pytest.mark.asyncio
+    async def test_body_part_that_continues_nothing_is_dropped(self) -> None:
+        client = _make_client()
+        client._hubs = [MagicMock(hub_id="12345678")]
+        hub = bytes.fromhex("12345678")
+        orphan = [b"\x09", b"\x11\x22\x33\x44", b"\x02", b"\x01", b"\x21", hub]
+        other_id = [b"\x09", b"\x99\x99\x99\x99", b"\x02", b"\x01", b"\x48", b"\x02"]
+        first = [b"\x09", b"\x11\x22\x33\x44", b"\x01", b"\x00", b"\x21", hub]
+
+        await client._handle_update(self._body_msg(client, [*orphan, b"\x48", b"\x02"]))
+        await client._handle_update(self._body_msg(client, first))
+        await client._handle_update(self._body_msg(client, other_id))
+        await client._handle_update(self._body_msg(client, [b"\x09", b"\x01"]))  # too short
+
+        assert "12345678" not in client.hub_states
+        assert client._body_parts == {}
 
     @pytest.mark.asyncio
     async def test_body_and_delta_log_the_raw_active_channels(
@@ -846,7 +917,18 @@ class TestHandleUpdate:
         with caplog.at_level(logging.DEBUG):
             # STATUS_BODY: hub row; then a flat network delta.
             await client._handle_update(
-                _msg([b"\x09", bytes.fromhex("12345678"), b"\x48", b"\x02\x01"])
+                _msg(
+                    [
+                        b"\x09",
+                        b"\x72\xa3\xfd\xaf",
+                        b"\x01",
+                        b"\x01",
+                        b"\x21",
+                        bytes.fromhex("12345678"),
+                        b"\x48",
+                        b"\x02\x01",
+                    ]
+                )
             )
             await client._handle_update(_msg([b"\x0b", b"\x48", b"\x01"]))
 
@@ -1216,9 +1298,15 @@ class TestHandleUpdateNonHubProbe:
             payload=tlv_encode(
                 [
                     b"\x09",
+                    b"\x72\xa3\xfd\xaf",  # settings id
+                    b"\x01",  # part 1
+                    b"\x01",  # last part
+                    b"\x21",
                     bytes.fromhex("12345678"),
                     b"\x48",
                     b"\x02",
+                    b"\xfe\xfe",
+                    b"\x1f",
                     bytes.fromhex("311B058D"),
                     b"\x42",
                     b"\x00\x28",
@@ -1261,9 +1349,15 @@ class TestHandleUpdateNonHubProbe:
             payload=tlv_encode(
                 [
                     b"\x09",
+                    b"\x72\xa3\xfd\xaf",  # settings id
+                    b"\x01",  # part 1
+                    b"\x01",  # last part
+                    b"\x21",
                     bytes.fromhex("12345678"),
                     b"\x48",
                     b"\x02",
+                    b"\xfe\xfe",
+                    b"\x1f",
                     bytes.fromhex("30537E4C"),
                     b"\x37",
                     b"\x00\x11\x22\x33",  # candidate energy/power 4-byte
@@ -1308,9 +1402,15 @@ class TestHandleUpdateNonHubProbe:
             payload=tlv_encode(
                 [
                     b"\x05",  # sub-key 5 = SETTINGS_BODY
+                    b"\x72\xa3\xfd\xaf",  # settings id
+                    b"\x01",  # part 1
+                    b"\x01",  # last part
+                    b"\x21",
                     bytes.fromhex("12345678"),
                     b"\x48",
                     b"\x02",
+                    b"\xfe\xfe",
+                    b"\x1f",
                     bytes.fromhex("AABBCCDD"),
                     b"\x09",
                     b"FIN HAB",  # 7-byte device name = text → redact
@@ -1359,14 +1459,22 @@ class TestHandleUpdateNonHubProbe:
             payload=tlv_encode(
                 [
                     b"\x09",
+                    b"\x72\xa3\xfd\xaf",  # settings id
+                    b"\x01",  # part 1
+                    b"\x01",  # last part
+                    b"\x21",
                     bytes.fromhex("12345678"),
                     b"\x48",
                     b"\x02",
+                    b"\xfe\xfe",
+                    b"\x1f",
                     bytes.fromhex("311B058D"),
                     b"\x42",
                     b"\x00\x28",
                     b"\x43",
                     b"\x00\x09",
+                    b"\xfe\xfe",
+                    b"\x1f",
                     bytes.fromhex("AABBCCDD"),
                     b"\x05",
                     b"\x01",
@@ -1412,15 +1520,25 @@ class TestHandleUpdateNonHubProbe:
             flags=0,
             msg_type=MsgType.UPDATES,
             payload=tlv_encode(
+                # A body carries a header and one row per object; an update is
+                # one device's id and values.
                 [
                     sub_key,
+                    b"\x72\xa3\xfd\xaf",
+                    b"\x01",
+                    b"\x01",
+                    b"\x21",
                     bytes.fromhex("12345678"),
                     b"\x48",
                     b"\x02",
+                    b"\xfe\xfe",
+                    b"\x0c",
                     bytes.fromhex("311B058D"),
                     b"\x39",
                     b"\x6a\x68\x3b\x9f",
                 ]
+                if expected_from_body
+                else [sub_key, bytes.fromhex("311B058D"), b"\x39", b"\x6a\x68\x3b\x9f"]
             ),
         )
 
@@ -1446,11 +1564,17 @@ class TestHandleUpdateNonHubProbe:
             payload=tlv_encode(
                 [
                     b"\x09",
+                    b"\x72\xa3\xfd\xaf",  # settings id
+                    b"\x01",  # part 1
+                    b"\x01",  # last part
+                    b"\x21",
                     bytes.fromhex("12345678"),
                     b"\x48",
                     b"\x02",
                     # Lone device marker without any kv pairs — must not
                     # emit (otherwise the coordinator wakes up for nothing).
+                    b"\xfe\xfe",
+                    b"\x1f",
                     bytes.fromhex("AABBCCDD"),
                 ]
             ),
@@ -1484,9 +1608,15 @@ class TestHandleUpdateNonHubProbe:
             payload=tlv_encode(
                 [
                     b"\x09",
+                    b"\x72\xa3\xfd\xaf",  # settings id
+                    b"\x01",  # part 1
+                    b"\x01",  # last part
+                    b"\x21",
                     bytes.fromhex("12345678"),
                     b"\x48",
                     b"\x02",
+                    b"\xfe\xfe",
+                    b"\x1f",
                     bytes.fromhex("311B058D"),
                     b"\x42",
                     b"\x00\x28",
@@ -1517,7 +1647,18 @@ class TestHandleUpdateNonHubProbe:
             link=10,
             flags=0,
             msg_type=MsgType.UPDATES,
-            payload=tlv_encode([b"\x09", bytes.fromhex("12345678"), b"\x48", b"\x02"]),
+            payload=tlv_encode(
+                [
+                    b"\x09",
+                    b"\x72\xa3\xfd\xaf",
+                    b"\x01",
+                    b"\x01",
+                    b"\x21",
+                    bytes.fromhex("12345678"),
+                    b"\x48",
+                    b"\x02",
+                ]
+            ),
         )
 
         await client._handle_update(msg)

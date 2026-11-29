@@ -8,6 +8,7 @@ import logging
 import random
 import ssl
 import time
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -283,28 +284,37 @@ def _format_non_hub_kv_summary(
     )
 
 
-# How many params of a body the layout line shows (#709). A hub row is about
-# 55 pairs, so this reaches past it into the first device rows.
-_BODY_LAYOUT_PARAMS = 240
+# A full settings or status body ends each object's row with this param, and
+# splits a row into sections (a scenario's sources and targets) with the other.
+_BODY_ROW_END = b"\xfe\xfe"
+_BODY_ROW_SECTION = b"\xfd\xfd"
 
 
-def _format_body_layout(params: list[bytes]) -> str:
-    """The first params of a body in the order they arrived, for #709.
+def _body_rows(payload: list[bytes]) -> list[tuple[int, bytes, dict[int, bytes]]]:
+    """The object rows of a full settings or status body (#709).
 
-    The per-row lines above are built by walking the body under an assumed
-    shape (a 4-byte id, then key/value pairs). When a hub sends a shape the
-    walk does not know, those lines show the result of the wrong walk and
-    nothing else does. This shows the sequence itself: params of up to four
-    bytes in hex (keys, flags, row ids), longer ones as their length only,
-    and text of three bytes or more masked, so names and the Wi-Fi network
-    stay out of the log. One- and two-byte params stay in hex even when
-    printable: keys are one byte and most of them are printable (0x27, 0x48),
-    so masking those would hide the very thing the line is for.
+    Each row is ``[object type (1 byte), object id (4 bytes), key, value, ...]``
+    and rows are separated by ``fefe``. Returns (type, id, values by 1-byte
+    key) in arrival order; 2-byte keys are left out, as everywhere else, and
+    so is anything after a section mark. The hub is one row among the others
+    (type 0x21) and not always the first: on some hubs a detector comes first.
     """
-    return " ".join(
-        f"<{len(p)}b>" if len(p) > 4 else (_redact_if_text(p) or "-")
-        for p in params[:_BODY_LAYOUT_PARAMS]
-    )
+    rows: list[tuple[int, bytes, dict[int, bytes]]] = []
+    row: list[bytes] = []
+    for param in (*payload, _BODY_ROW_END):
+        if param != _BODY_ROW_END:
+            row.append(param)
+            continue
+        if len(row) >= 2 and len(row[0]) == 1 and len(row[1]) == 4:
+            kv: dict[int, bytes] = {}
+            for i in range(2, len(row) - 1, 2):
+                if row[i] == _BODY_ROW_SECTION:
+                    break
+                if len(row[i]) == 1:
+                    kv[row[i][0]] = row[i + 1]
+            rows.append((row[0][0], row[1], kv))
+        row = []
+    return rows
 
 
 class HtsConnectionError(Exception):
@@ -392,6 +402,8 @@ class HtsClient:
         self._hub_command_trace_until = 0.0
         # (hub, body kind) whose layout line is already in the debug log (#709).
         self._body_layout_logged: set[tuple[str, int]] = set()
+        # Parts of a body still arriving: (hub, body kind) -> (settings id, params so far).
+        self._body_parts: dict[tuple[str, int], tuple[bytes, list[bytes]]] = {}
 
     # ------------------------------------------------------------------
     # Properties
@@ -1229,6 +1241,14 @@ class HtsClient:
             if not hub_id:
                 return
             hub_id_bytes = bytes.fromhex(hub_id)
+            payload = self._collect_body(hub_id, sub_key, params)
+            if payload is None:
+                return
+            rows = _body_rows(payload)
+            kv = next(
+                (kvs for kind, did, kvs in rows if kind == OBJECT_TYPE_HUB and did == hub_id_bytes),
+                {},
+            )
             # Once per connection and body kind: the status body repeats
             # every minute and its shape does not change in between.
             if (
@@ -1236,15 +1256,16 @@ class HtsClient:
                 and (hub_id, sub_key) not in self._body_layout_logged
             ):
                 self._body_layout_logged.add((hub_id, sub_key))
+                kinds = Counter(kind for kind, _did, _kvs in rows)
                 _LOGGER.debug(
-                    "Hub %s: %s layout, first %d of %d params: %s",
+                    "Hub %s: %s has %d params in %d rows (object type x rows: %s), hub row %s",
                     hub_id,
                     "SETTINGS_BODY" if sub_key == 5 else "STATUS_BODY",
-                    min(len(params), _BODY_LAYOUT_PARAMS),
-                    len(params),
-                    _format_body_layout(params),
+                    len(payload),
+                    len(rows),
+                    " ".join(f"{kind:02x}x{n}" for kind, n in sorted(kinds.items())),
+                    f"has {len(kv)} keys" if kv else "not found",
                 )
-            kv = self._extract_device_kv(params, hub_id_bytes)
             # Walk every device row in the body once. Two consumers:
             #   1. #123 readings — emit each non-hub kv via on_device_kv
             #      so the coordinator can parse it as `DeviceReadings`
@@ -1256,9 +1277,7 @@ class HtsClient:
             #      mortem of an unfamiliar device family is one log
             #      sample away. Default-level installs pay nothing.
             non_hub: list[tuple[bytes, dict[int, bytes]]] = [
-                (did, kvs)
-                for did, kvs in self._extract_all_devices_kv(params)
-                if did != hub_id_bytes
+                (did, kvs) for _kind, did, kvs in rows if did != hub_id_bytes
             ]
             if self._on_device_kv is not None:
                 for did, kvs in non_hub:
@@ -1642,39 +1661,32 @@ class HtsClient:
         task = asyncio.create_task(_refresh())
         self._refresh_tasks[hub_id] = task
 
-    @staticmethod
-    def _extract_device_kv(
-        params: list[bytes],
-        device_id: bytes,
-    ) -> dict[int, bytes]:
-        """Extract key-value pairs for a specific device from a body dump.
+    def _collect_body(self, hub_id: str, sub_key: int, params: list[bytes]) -> list[bytes] | None:
+        """Join the parts of a full body; its params once the last part is in.
 
-        The body contains entries for multiple devices. Each device section
-        starts with a 4-byte device ID param, followed by alternating
-        key/value params until the next 4-byte device ID.
+        A body message is ``[sub_key, settings id (4 bytes), part number,
+        last-part flag, params...]``. A small installation gets one part; a
+        large one gets several, and a row can be cut between two of them, so
+        nothing is read until the last part arrives. A part that does not
+        continue the body being collected drops it; the next request starts
+        again from part 1.
         """
-        # Find the device_id marker
-        start = None
-        for i, p in enumerate(params):
-            if p == device_id:
-                start = i + 1
-                break
-        if start is None:
-            return {}
-
-        kv: dict[int, bytes] = {}
-        i = start
-        while i + 1 < len(params):
-            key_p = params[i]
-            val_p = params[i + 1]
-            # Next device starts with a 4-byte ID (and it's not the first entry)
-            if len(key_p) == 4 and i > start:
-                break
-            if len(key_p) == 1:
-                kv[key_p[0]] = val_p
-            # Skip 2-byte keys (extended keys we don't need yet)
-            i += 2
-        return kv
+        if len(params) < 4 or len(params[2]) != 1 or len(params[3]) != 1:
+            return None
+        key = (hub_id, sub_key)
+        if params[2][0] == 1:
+            collected: list[bytes] = []
+        else:
+            held = self._body_parts.pop(key, None)
+            if held is None or held[0] != params[1]:
+                return None
+            collected = held[1]
+        collected.extend(params[4:])
+        if params[3][0] == 0:
+            self._body_parts[key] = (params[1], collected)
+            return None
+        self._body_parts.pop(key, None)
+        return collected
 
     @staticmethod
     def _extract_all_devices_kv(
@@ -1682,16 +1694,16 @@ class HtsClient:
     ) -> list[tuple[bytes, dict[int, bytes]]]:
         """Walk the whole body and emit per-device kv tuples.
 
-        Generalises `_extract_device_kv`, which only returns the section
-        belonging to one specific device id. The full body is a flat
+        Walks a single-device update (sub-keys 11 and 12). Full bodies are
+        read by `_body_rows`. The update is a flat
         list shaped as
 
             [sub_key, marker_A, k1, v1, k2, v2, ..., marker_B, k1, v1, ...]
 
         where every 4-byte param is a device id marker and the 1-byte
         params between markers are sub-keys (with the next param as the
-        value). 2-byte extended keys are skipped on purpose — same rule
-        as `_extract_device_kv`. Orphan params before the first marker
+        value). 2-byte extended keys are skipped on purpose. Orphan params
+        before the first marker
         (the leading sub_key byte, malformed prefixes) are skipped too.
 
         Returns a list preserving the body's encounter order so callers
