@@ -296,8 +296,10 @@ def _format_body_layout(params: list[bytes]) -> str:
     walk does not know, those lines show the result of the wrong walk and
     nothing else does. This shows the sequence itself: params of up to four
     bytes in hex (keys, flags, row ids), longer ones as their length only,
-    and text masked whatever its length, so names and the Wi-Fi network stay
-    out of the log.
+    and text of three bytes or more masked, so names and the Wi-Fi network
+    stay out of the log. One- and two-byte params stay in hex even when
+    printable: keys are one byte and most of them are printable (0x27, 0x48),
+    so masking those would hide the very thing the line is for.
     """
     return " ".join(
         f"<{len(p)}b>" if len(p) > 4 else (_redact_if_text(p) or "-")
