@@ -283,6 +283,28 @@ def _format_non_hub_kv_summary(
     )
 
 
+# How many params of a body the layout line shows (#709). A hub row is about
+# 55 pairs, so this reaches past it into the first device rows.
+_BODY_LAYOUT_PARAMS = 240
+
+
+def _format_body_layout(params: list[bytes]) -> str:
+    """The first params of a body in the order they arrived, for #709.
+
+    The per-row lines above are built by walking the body under an assumed
+    shape (a 4-byte id, then key/value pairs). When a hub sends a shape the
+    walk does not know, those lines show the result of the wrong walk and
+    nothing else does. This shows the sequence itself: params of up to four
+    bytes in hex (keys, flags, row ids), longer ones as their length only,
+    and text masked whatever its length, so names and the Wi-Fi network stay
+    out of the log.
+    """
+    return " ".join(
+        f"<{len(p)}b>" if len(p) > 4 else (_redact_if_text(p) or "-")
+        for p in params[:_BODY_LAYOUT_PARAMS]
+    )
+
+
 class HtsConnectionError(Exception):
     """Raised when the TCP/TLS connection fails."""
 
@@ -366,6 +388,8 @@ class HtsClient:
         self._hub_command_lock = asyncio.Lock()
         self._pending_hub_command: tuple[int | None, asyncio.Future[int]] | None = None
         self._hub_command_trace_until = 0.0
+        # (hub, body kind) whose layout line is already in the debug log (#709).
+        self._body_layout_logged: set[tuple[str, int]] = set()
 
     # ------------------------------------------------------------------
     # Properties
@@ -1203,6 +1227,21 @@ class HtsClient:
             if not hub_id:
                 return
             hub_id_bytes = bytes.fromhex(hub_id)
+            # Once per connection and body kind: the status body repeats
+            # every minute and its shape does not change in between.
+            if (
+                _LOGGER.isEnabledFor(logging.DEBUG)
+                and (hub_id, sub_key) not in self._body_layout_logged
+            ):
+                self._body_layout_logged.add((hub_id, sub_key))
+                _LOGGER.debug(
+                    "Hub %s: %s layout, first %d of %d params: %s",
+                    hub_id,
+                    "SETTINGS_BODY" if sub_key == 5 else "STATUS_BODY",
+                    min(len(params), _BODY_LAYOUT_PARAMS),
+                    len(params),
+                    _format_body_layout(params),
+                )
             kv = self._extract_device_kv(params, hub_id_bytes)
             # Walk every device row in the body once. Two consumers:
             #   1. #123 readings — emit each non-hub kv via on_device_kv

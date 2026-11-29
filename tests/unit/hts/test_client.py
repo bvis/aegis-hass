@@ -776,6 +776,51 @@ class TestHandleUpdate:
         assert "2.41.116" not in caplog.text
 
     @pytest.mark.asyncio
+    async def test_body_layout_is_logged_once_in_arrival_order(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """#709: show the body as it arrived, not as the row walk read it.
+
+        A Hub 2 (4G) gave an 8-key hub row followed by an id no device has,
+        and the per-row lines could not say what sat in between. Short
+        params in hex and in order, long ones as a length, text masked, and
+        only once per connection: the status body repeats every minute.
+        """
+        client = _make_client()
+        client._hubs = [MagicMock(hub_id="12345678")]
+        msg = HtsMessage(
+            sender=0x12345678,
+            receiver=client._sender_id,
+            seq_num=1,
+            link=10,
+            flags=0,
+            msg_type=MsgType.UPDATES,
+            payload=tlv_encode(
+                [
+                    b"\x09",
+                    bytes.fromhex("12345678"),
+                    b"\x03",
+                    b"\x7f",
+                    bytes.fromhex("88ec3777"),  # a 4-byte param where a key should be
+                    b"\x27",
+                    b"MySecretNet",
+                    b"\x23",
+                    bytes.fromhex("0000c0a8010a0000"),  # long and not text: length only
+                ]
+            ),
+        )
+
+        with caplog.at_level(logging.DEBUG):
+            await client._handle_update(msg)
+            await client._handle_update(msg)
+
+        lines = [r.getMessage() for r in caplog.records if "layout" in r.getMessage()]
+        assert lines == [
+            "Hub 12345678: STATUS_BODY layout, first 9 of 9 params: "
+            "09 12345678 03 7f 88ec3777 27 <11b> 23 <8b>"
+        ]
+
+    @pytest.mark.asyncio
     async def test_body_and_delta_log_the_raw_active_channels(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:

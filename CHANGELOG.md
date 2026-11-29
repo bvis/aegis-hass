@@ -20,6 +20,7 @@ How often should stable releases come out? Please vote in [the poll](https://git
 
 ### Changed
 - **Debug log shows the content of each push (#686).** With debug logging on, every push Home Assistant acts on is written to the log (its first 4 KB, far more than a push holds), with names and other text masked and the ids of your own devices listed next to it. Pushes it throws away (old ones replayed by Google, repeats, other spaces) are not. It is there to find out what a push carries that Home Assistant does not use yet, such as which keypad read a pass.
+- **Debug log shows how the hub's data arrives (#709).** With debug logging on, the first settings and status message of each hub connection is written to the log as the sequence it came in: short values as they are, long ones as a length only, names and other text masked. It is there to find out why a Hub 2 (4G) shows *Restore required* as unavailable and its connection type as unknown. **Requests to Ajax:** none.
 
 ### Fixed
 - **Access cards and keyfobs of other spaces no longer show up (#705).** On a PRO account with several spaces, an install set up for one space also got a "Keyfobs" device for every other hub the account can see, with an entity per access card named after its holder. Only the hubs of the selected spaces are read now, and the devices created before go away when the integration starts. Reported by @Sven2410.
