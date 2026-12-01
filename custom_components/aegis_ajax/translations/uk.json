@@ -438,7 +438,9 @@
                             "malfunction": "Несправність",
                             "motion": "Рух",
                             "panic": "Паніка",
-                            "tamper": "Втручання"
+                            "tamper": "Втручання",
+                            "tilt": "Нахил",
+                            "vibration": "Вібрація"
                         }
                     }
                 }
@@ -803,7 +805,9 @@
             "malfunction": "Несправність",
             "motion": "Рух",
             "panic": "Паніка",
-            "tamper": "Втручання"
+            "tamper": "Втручання",
+            "tilt": "Нахил",
+            "vibration": "Вібрація"
         }
     },
     "selector": {
@@ -833,7 +837,9 @@
                 "malfunction": "Несправність",
                 "motion": "Рух",
                 "panic": "Паніка",
-                "tamper": "Втручання"
+                "tamper": "Втручання",
+                "tilt": "Нахил",
+                "vibration": "Вібрація"
             }
         },
         "deactivate_mode": {

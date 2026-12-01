@@ -438,7 +438,9 @@
                             "malfunction": "Fejl",
                             "motion": "Bevægelse",
                             "panic": "Panik",
-                            "tamper": "Sabotage"
+                            "tamper": "Sabotage",
+                            "tilt": "Vip",
+                            "vibration": "Vibration"
                         }
                     }
                 }
@@ -803,7 +805,9 @@
             "malfunction": "Fejl",
             "motion": "Bevægelse",
             "panic": "Panik",
-            "tamper": "Sabotage"
+            "tamper": "Sabotage",
+            "tilt": "Vip",
+            "vibration": "Vibration"
         }
     },
     "selector": {
@@ -833,7 +837,9 @@
                 "malfunction": "Fejl",
                 "motion": "Bevægelse",
                 "panic": "Panik",
-                "tamper": "Sabotage"
+                "tamper": "Sabotage",
+                "tilt": "Vip",
+                "vibration": "Vibration"
             }
         },
         "deactivate_mode": {

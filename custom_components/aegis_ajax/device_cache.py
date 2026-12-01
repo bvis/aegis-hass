@@ -179,10 +179,20 @@ def _deserialize_device(data: dict[str, Any]) -> Device:
     )
 
 
+# Momentary alerts a push turns on for a few seconds (#173, #715). Their
+# auto-off timer does not survive a restart, so a cached `True` would stay on.
+_TRANSIENT_STATUS_KEYS = frozenset({"motion_detected", "vibration", "tilt"})
+
+
 def _serialize_statuses(statuses: dict[str, Any]) -> dict[str, Any]:
-    """Drop non-JSON values (e.g. datetimes) — next snapshot repopulates them."""
+    """Drop non-JSON values (e.g. datetimes) and momentary alerts.
+
+    The next snapshot or push repopulates them.
+    """
     safe: dict[str, Any] = {}
     for key, value in statuses.items():
+        if key in _TRANSIENT_STATUS_KEYS:
+            continue
         try:
             json.dumps(value)
         except (TypeError, ValueError):

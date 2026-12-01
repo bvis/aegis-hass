@@ -82,6 +82,34 @@ class TestClientWrite:
         with caplog.at_level("DEBUG", logger="custom_components.aegis_ajax.api.hts.client"):
             client._handle_answer(_msg(MsgType.ACK, tlv_encode([b"\x02", b"\x00\x01\x02"])))
         assert "late answer" in caplog.text
+        assert "echoed seq 258" in caplog.text
+
+    def test_a_receipt_after_the_wait_ended_is_not_called_an_answer(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """#714: receipts of the periodic status request read as late answers."""
+        client = _make_client()
+        client._hub_command_trace_until = time.monotonic() + 60
+        with caplog.at_level("DEBUG", logger="custom_components.aegis_ajax.api.hts.client"):
+            client._handle_answer(_msg(MsgType.ACK, tlv_encode([b"\x00", b"\x00\x01\x02"])))
+        assert "late answer" not in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_an_answer_to_another_frame_is_skipped_with_both_numbers(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        client = _make_client()
+        client._connected = True
+        client._send_message = AsyncMock(return_value=0x000102)  # type: ignore[method-assign]
+        task = asyncio.create_task(
+            client.write_device_parameter("0001A2B3", 0x1D, LS, 0x40, b"\x00")
+        )
+        await asyncio.sleep(0)
+        with caplog.at_level("DEBUG", logger="custom_components.aegis_ajax.api.hts.client"):
+            client._handle_answer(_msg(MsgType.ACK, tlv_encode([b"\x02", b"\x00\x00\x09"])))
+        assert "echoes seq 9, not the waiting command's 258: skipped" in caplog.text
+        assert not task.done()
+        task.cancel()
 
 
 class TestTracking:

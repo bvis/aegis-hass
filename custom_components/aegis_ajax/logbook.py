@@ -35,6 +35,8 @@ _EVENT_DESCRIPTIONS: dict[str, str] = {
     "motion": "Motion detected ({device_name})",
     "panic": "Panic ({device_name})",
     "tamper": "Tamper ({device_name})",
+    "tilt": "Tilt ({device_name})",
+    "vibration": "Vibration ({device_name})",
 }
 
 # #387: Ajax reports arming-despite-a-fault as its own qualifier
