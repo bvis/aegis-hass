@@ -3810,6 +3810,18 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if carried_readings:
                     carried_reading_count += len(carried_readings)
                     device = dc_replace(device, statuses={**device.statuses, **carried_readings})
+                # A push-driven alert (motion on video devices, DoorProtect Plus
+                # shock or tilt) lives until its own auto-off; the snapshot
+                # never carries it, so it must not end it early (#715).
+                held_alerts = {
+                    key: True
+                    for alert_device, key in self._alert_off_cancels
+                    if alert_device == device.id
+                    and existing.statuses.get(key)
+                    and not device.statuses.get(key)
+                }
+                if held_alerts:
+                    device = dc_replace(device, statuses={**device.statuses, **held_alerts})
                 # Battery is a `Device` field rather than a status, so no status
                 # carry can reach it — and it is the worst-affected reading for
                 # exactly the reason it needs its own line here.

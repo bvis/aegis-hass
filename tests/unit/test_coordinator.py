@@ -1433,6 +1433,22 @@ class TestStreamHandlers:
         # discriminating rather than the carry-forward simply not running.
         assert coordinator.devices["d1"].statuses["signal_strength"] == 3
 
+    def test_snapshot_keeps_a_push_alert_until_its_auto_off(self) -> None:
+        """#715: a shock push lasts 30 s; a snapshot in between must not end it."""
+        coordinator = self._make_coordinator_with_stream()
+        coordinator.devices["d1"] = _make_device("d1")
+        with patch("homeassistant.helpers.event.async_call_later") as call_later:
+            coordinator.apply_push_device_alert("d1", "vibration")
+
+        coordinator._handle_devices_snapshot([_make_device("d1")])
+        assert coordinator.devices["d1"].statuses["vibration"] is True
+
+        call_later.call_args.args[2](None)
+        assert coordinator.devices["d1"].statuses["vibration"] is False
+        # With the timer gone, the next snapshot has nothing to hold.
+        coordinator._handle_devices_snapshot([_make_device("d1")])
+        assert "vibration" not in coordinator.devices["d1"].statuses
+
     # --- #419: deactivation must survive a degraded snapshot the hub disagrees with
 
     def _deactivated_device(self, device_id: str = "d1") -> Device:
