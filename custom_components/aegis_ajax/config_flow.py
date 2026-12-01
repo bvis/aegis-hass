@@ -13,7 +13,13 @@ if TYPE_CHECKING:
     from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import (
@@ -156,6 +162,7 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
         self._account_role: str = ACCOUNT_ROLE_PRIMARY
         self._primary_entry_id: str = ""
         self._account_label: str = ""
+        self._spaces: list[str] = []
 
     async def async_step_dhcp(self, discovery_info: DhcpServiceInfo) -> ConfigFlowResult:
         """Entry point when an Ajax hub is seen on the local network.
@@ -323,6 +330,8 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        # Reconfigure lands here after the login, to change the spaces (#717).
+        reconfiguring = self.source == SOURCE_RECONFIGURE
         if user_input is not None:
             if self._client is None:
                 raise RuntimeError("Client not initialized")
@@ -336,6 +345,17 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
                 if not set(selected_spaces) <= allowed_spaces:
                     errors["base"] = "spaces_must_match_primary"
+            elif reconfiguring and any(
+                not set(other.data.get("spaces", [])) <= set(selected_spaces)
+                for other in self._async_current_entries()
+                if other.data.get(CONF_PRIMARY_ENTRY_ID) == self._get_reconfigure_entry().entry_id
+            ):
+                errors["base"] = "spaces_used_by_commands_account"
+            if not errors and reconfiguring:
+                self._spaces = selected_spaces
+                self._capture_session()
+                await self._async_close_client()
+                return await self._async_finish_reconfigure()
             if not errors:
                 data: dict[str, Any] = {
                     "email": self._email,
@@ -384,6 +404,9 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
             space_options = [SelectOptionDict(value=s.id, label=s.name) for s in spaces]
         else:
             space_options = []
+        current = (
+            set(self._get_reconfigure_entry().data.get("spaces", [])) if reconfiguring else set()
+        )
         return self.async_show_form(
             step_id="select_spaces",
             data_schema=vol.Schema(
@@ -391,8 +414,12 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                     # `default=[]` is intentional: HA's frontend treats a
                     # missing default on a `Required` multi-select as
                     # "everything selected", which is dangerous for installers
-                    # who see many customer spaces in one account.
-                    vol.Required("spaces", default=[]): vol.All(
+                    # who see many customer spaces in one account. A
+                    # reconfigure starts from the entry's current spaces.
+                    vol.Required(
+                        "spaces",
+                        default=[o["value"] for o in space_options if o["value"] in current],
+                    ): vol.All(
                         SelectSelector(
                             SelectSelectorConfig(
                                 options=space_options,
@@ -411,9 +438,12 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle reconfiguration (change credentials)."""
+        """Handle reconfiguration: credentials, then the spaces (#717)."""
         errors: dict[str, str] = {}
         entry = self._get_reconfigure_entry()
+        # The spaces step applies the commands-only rules from these.
+        self._account_role = entry.data.get(CONF_ACCOUNT_ROLE, ACCOUNT_ROLE_PRIMARY)
+        self._primary_entry_id = str(entry.data.get(CONF_PRIMARY_ENTRY_ID, ""))
 
         if user_input is not None:
             self._email = user_input["email"]
@@ -432,8 +462,6 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
                 await self._client.connect()
                 await asyncio.wait_for(self._client.login(), timeout=30)
-                self._capture_session()
-                await self._client.close()
             except TwoFactorRequiredError as e:
                 self._request_id = e.request_id
                 return await self.async_step_reconfigure_2fa()
@@ -447,7 +475,8 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 # Outside the try: its already_configured abort must reach the
                 # user, not be caught as an unexpected error.
-                return await self._async_finish_reconfigure()
+                return await self._async_reconfigure_spaces()
+            await self._async_close_client()
 
         return self.async_show_form(
             step_id="reconfigure",
@@ -487,8 +516,6 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                     ),
                     timeout=30,
                 )
-                self._capture_session()
-                await self._client.close()
             except AuthenticationError:
                 errors["base"] = "invalid_totp"
             except TimeoutError:
@@ -497,7 +524,7 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error during reconfigure 2FA")
                 errors["base"] = _unexpected_error_key(err)
             else:
-                return await self._async_finish_reconfigure()
+                return await self._async_reconfigure_spaces()
         return self.async_show_form(
             step_id="reconfigure_2fa", data_schema=TOTP_SCHEMA, errors=errors
         )
@@ -615,17 +642,23 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
             )
         return self._async_save_and_reload_once(entry, new_data)
 
-    async def _async_finish_reconfigure(self) -> ConfigFlowResult:
-        """Persist new credentials and session token, then reload."""
-        entry = self._get_reconfigure_entry()
-        if self._email != entry.unique_id:
+    async def _async_reconfigure_spaces(self) -> ConfigFlowResult:
+        """After the login: refuse an account another entry has, then pick spaces."""
+        if self._email != self._get_reconfigure_entry().unique_id:
             await self.async_set_unique_id(self._email)
+            # The abort removes the flow, which closes the client (#610).
             self._abort_if_unique_id_configured()
+        return await self.async_step_select_spaces()
+
+    async def _async_finish_reconfigure(self) -> ConfigFlowResult:
+        """Persist new credentials, spaces and session token, then reload."""
+        entry = self._get_reconfigure_entry()
         new_data: dict[str, Any] = {
             **entry.data,
             "email": self._email,
             "password_hash": self._password_hash,
             "app_label": self._app_label,
+            "spaces": self._spaces,
         }
         if self._session_snapshot:
             # The snapshot carries the device id the token is bound to.

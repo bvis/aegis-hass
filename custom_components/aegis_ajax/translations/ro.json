@@ -43,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Reconfigurare Aegis for Ajax",
-                "description": "Actualizați datele de autentificare.",
+                "description": "Actualizați datele de autentificare. Apoi puteți schimba spațiile incluse în această intrare.",
                 "data": {
                     "email": "E-mail",
                     "password": "Parolă",
@@ -94,14 +94,15 @@
             "unknown": "A apărut o eroare neașteptată.",
             "primary_account_required": "Selectează un cont Aegis principal existent.",
             "account_label_required": "Introdu o etichetă pentru acest cont de comenzi.",
-            "spaces_must_match_primary": "Selectează doar spații ale contului principal."
+            "spaces_must_match_primary": "Selectează doar spații ale contului principal.",
+            "spaces_used_by_commands_account": "Un cont de comenzi folosește un spațiu pe care l-ați eliminat. Eliminați mai întâi acel spațiu din contul de comenzi."
         },
         "abort": {
             "already_configured": "Acest cont este deja configurat.",
             "account_locked": "Contul este blocat. Vă rugăm să încercați mai târziu.",
             "reauth_successful": "Reautentificare reușită.",
             "already_in_progress": "Configurarea este deja în curs. Finalizați sau anulați fluxul existent.",
-            "reconfigure_successful": "Datele de autentificare au fost actualizate cu succes.",
+            "reconfigure_successful": "Modificările au fost salvate.",
             "cannot_connect": "Nu se poate conecta la serverele Ajax."
         }
     },

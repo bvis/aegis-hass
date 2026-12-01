@@ -43,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Překonfigurovat Aegis for Ajax",
-                "description": "Aktualizujte přihlašovací údaje.",
+                "description": "Aktualizujte přihlašovací údaje. Potom můžete změnit, které prostory tato položka obsahuje.",
                 "data": {
                     "email": "E-mail",
                     "password": "Heslo",
@@ -94,14 +94,15 @@
             "unknown": "Došlo k neočekávané chybě.",
             "primary_account_required": "Vyberte existující primární účet Aegis.",
             "account_label_required": "Zadejte štítek pro tento účet pouze pro příkazy.",
-            "spaces_must_match_primary": "Vyberte pouze prostory z primárního účtu."
+            "spaces_must_match_primary": "Vyberte pouze prostory z primárního účtu.",
+            "spaces_used_by_commands_account": "Prostor, který jste odebrali, používá účet pouze pro příkazy. Nejprve tento prostor odeberte z účtu pouze pro příkazy."
         },
         "abort": {
             "already_configured": "Tento účet je již nakonfigurován.",
             "account_locked": "Účet je uzamčen. Zkuste to prosím později.",
             "reauth_successful": "Opětovné ověření proběhlo úspěšně.",
             "already_in_progress": "Konfigurace již probíhá. Dokončete nebo zrušte stávající postup.",
-            "reconfigure_successful": "Přihlašovací údaje úspěšně aktualizovány.",
+            "reconfigure_successful": "Změny uloženy.",
             "cannot_connect": "Nelze se připojit k serverům Ajax."
         }
     },
