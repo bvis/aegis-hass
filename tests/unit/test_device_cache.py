@@ -66,12 +66,23 @@ class TestSerialization:
         d = _make_device(
             "d3",
             statuses={
-                "motion_detected": True,
+                "door_opened": True,
                 "motion_detected_at": datetime(2026, 5, 8, 12, 0, tzinfo=UTC),
             },
         )
         roundtripped = _deserialize_device(_serialize_device(d))
-        assert roundtripped.statuses == {"motion_detected": True}
+        assert roundtripped.statuses == {"door_opened": True}
+
+    def test_drops_momentary_push_alerts(self) -> None:
+        """#715: their 30 s auto-off does not survive a restart."""
+        from custom_components.aegis_ajax.device_cache import _deserialize_device
+
+        d = _make_device(
+            "d4",
+            statuses={"motion_detected": True, "vibration": True, "tilt": True, "tamper": True},
+        )
+        roundtripped = _deserialize_device(_serialize_device(d))
+        assert roundtripped.statuses == {"tamper": True}
 
 
 class TestDevicesCache:
