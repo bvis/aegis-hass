@@ -1167,9 +1167,13 @@ class TestAsyncFinishReconfigure:
             },
         )
 
-        _, selector = self._spaces_selector(await self._at_spaces_step(hass, entry))
+        result = await self._at_spaces_step(hass, entry)
+        _, selector = self._spaces_selector(result)
 
         assert [o["value"] for o in selector.config["options"]] == ["s1"]
+        await self._pick_spaces(hass, result, ["s1"])
+        # It keeps its label as the title, not the email.
+        assert entry.title == "Ajax Security (Kid)"
 
     async def test_reconfigure_refuses_dropping_a_space_a_commands_account_uses(
         self, hass: HomeAssistant, client: MagicMock, spaces_api: MagicMock

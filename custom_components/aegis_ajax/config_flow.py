@@ -693,11 +693,10 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
         # Refresh the visible title and unique_id too, not just the data —
         # otherwise switching accounts leaves the old email on the entry's
         # front page until a second reconfigure (#241).
+        # A commands-only entry keeps the label it was added with.
+        name = entry.data.get(CONF_ACCOUNT_LABEL) or self._email
         return self._async_save_and_reload_once(
-            entry,
-            new_data,
-            unique_id=self._email,
-            title=f"Ajax Security ({self._email})",
+            entry, new_data, unique_id=self._email, title=f"Ajax Security ({name})"
         )
 
     def _async_save_and_reload_once(
