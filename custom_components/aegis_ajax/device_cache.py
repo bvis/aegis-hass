@@ -129,7 +129,7 @@ class DevicesCache:
         raw = await self._store.async_load()
         if not raw:
             return None
-        if raw.get("spaces") != self._space_ids:
+        if not isinstance(raw, dict) or raw.get("spaces") != self._space_ids:
             return None
         try:
             entries = raw["devices"]

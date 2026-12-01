@@ -174,3 +174,9 @@ class TestDevicesCache:
             return_value={"devices": [_serialize_device(_make_device("d1"))]}
         )
         assert await cache.async_load() is None
+
+    @pytest.mark.asyncio
+    async def test_load_returns_none_on_a_non_dict_payload(self) -> None:
+        cache = DevicesCache(MagicMock(), "entry-1", ["s1"])
+        cache._store.async_load = AsyncMock(return_value=[{}])  # type: ignore[method-assign]
+        assert await cache.async_load() is None
