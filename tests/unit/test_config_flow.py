@@ -1196,6 +1196,9 @@ class TestAsyncFinishReconfigure:
         assert result["step_id"] == "select_spaces"
         assert result["errors"]["base"] == "spaces_used_by_commands_account"
         assert entry.data["spaces"] == ["s1", "s2"]
+        # The refused form keeps what the user picked, not the stored spaces.
+        marker, _ = self._spaces_selector(result)
+        assert marker.default() == ["s1"]
 
 
 class TestOptionsFlow:

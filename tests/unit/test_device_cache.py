@@ -167,9 +167,10 @@ class TestDevicesCache:
         assert await cache.async_load() == {"d1": _make_device("d1")}
 
     @pytest.mark.asyncio
-    async def test_load_keeps_a_cache_from_before_spaces_were_recorded(self) -> None:
+    async def test_load_drops_a_cache_from_before_spaces_were_recorded(self) -> None:
+        """It can't tell which spaces it holds, so it can't be trusted after a change."""
         cache = DevicesCache(MagicMock(), "entry-1", ["s1"])
         cache._store.async_load = AsyncMock(  # type: ignore[method-assign]
             return_value={"devices": [_serialize_device(_make_device("d1"))]}
         )
-        assert await cache.async_load() == {"d1": _make_device("d1")}
+        assert await cache.async_load() is None

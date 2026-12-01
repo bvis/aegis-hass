@@ -404,9 +404,13 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
             space_options = [SelectOptionDict(value=s.id, label=s.name) for s in spaces]
         else:
             space_options = []
-        current = (
-            set(self._get_reconfigure_entry().data.get("spaces", [])) if reconfiguring else set()
-        )
+        if user_input is not None:
+            # A refused submission keeps what the user picked.
+            current = set(user_input.get("spaces", []))
+        elif reconfiguring:
+            current = set(self._get_reconfigure_entry().data.get("spaces", []))
+        else:
+            current = set()
         return self.async_show_form(
             step_id="select_spaces",
             data_schema=vol.Schema(

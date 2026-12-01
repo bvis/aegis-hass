@@ -115,8 +115,9 @@ class DevicesCache:
     The payload records the spaces it was built for. A cache written for a
     different selection is ignored (#717): it would bring back the devices of
     a space the user just removed, and a cold start fetches each selected
-    space's devices instead. A cache from before this field had no way to
-    tell, so it is still used.
+    space's devices instead. A cache from before this field can't tell, so it
+    is dropped too: one cold start per entry after the upgrade. Filtering it
+    by hub instead would lose the Video Edge boxes, whose hub_id is their own.
     """
 
     def __init__(self, hass: HomeAssistant, entry_id: str, space_ids: Iterable[str] = ()) -> None:
@@ -128,7 +129,7 @@ class DevicesCache:
         raw = await self._store.async_load()
         if not raw:
             return None
-        if raw.get("spaces", self._space_ids) != self._space_ids:
+        if raw.get("spaces") != self._space_ids:
             return None
         try:
             entries = raw["devices"]
