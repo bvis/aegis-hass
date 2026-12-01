@@ -438,7 +438,9 @@
                             "malfunction": "Arıza",
                             "motion": "Hareket",
                             "panic": "Panik",
-                            "tamper": "Müdahale"
+                            "tamper": "Müdahale",
+                            "tilt": "Eğilme",
+                            "vibration": "Titreşim"
                         }
                     }
                 }
@@ -803,7 +805,9 @@
             "malfunction": "Arıza",
             "motion": "Hareket",
             "panic": "Panik",
-            "tamper": "Müdahale"
+            "tamper": "Müdahale",
+            "tilt": "Eğilme",
+            "vibration": "Titreşim"
         }
     },
     "selector": {
@@ -833,7 +837,9 @@
                 "malfunction": "Arıza",
                 "motion": "Hareket",
                 "panic": "Panik",
-                "tamper": "Müdahale"
+                "tamper": "Müdahale",
+                "tilt": "Eğilme",
+                "vibration": "Titreşim"
             }
         },
         "deactivate_mode": {

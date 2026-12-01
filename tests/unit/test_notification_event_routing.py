@@ -301,3 +301,16 @@ def test_a_push_that_names_no_space_is_not_taken_for_another_spaces() -> None:
     listener = _listener("space-1")
     assert listener._foreign_space(_push(age=0)) is None
     assert listener._foreign_space("not-valid-base64!!!") is None
+
+
+def test_a_shock_or_tilt_push_turns_on_that_sensor_of_the_device_it_names() -> None:
+    """#715: DoorProtect Plus shock and tilt only arrive as a push."""
+    for event_type in ("vibration", "tilt"):
+        listener, _, _ = _to_device(event_type, "D1")
+        assert _dispatched(listener) == [
+            (listener._coordinator.apply_push_device_alert, "D1", event_type)
+        ]
+
+        listener, _, candidates = _to_device(event_type, None, fallback=["D2"])
+        assert _dispatched(listener) == []
+        candidates.assert_not_called()

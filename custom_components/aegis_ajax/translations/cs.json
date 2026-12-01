@@ -438,7 +438,9 @@
                             "malfunction": "Porucha",
                             "motion": "Pohyb",
                             "panic": "Panika",
-                            "tamper": "Sabotáž"
+                            "tamper": "Sabotáž",
+                            "tilt": "Náklon",
+                            "vibration": "Vibrace"
                         }
                     }
                 }
@@ -803,7 +805,9 @@
             "malfunction": "Porucha",
             "motion": "Pohyb",
             "panic": "Panika",
-            "tamper": "Sabotáž"
+            "tamper": "Sabotáž",
+            "tilt": "Náklon",
+            "vibration": "Vibrace"
         }
     },
     "selector": {
@@ -833,7 +837,9 @@
                 "malfunction": "Porucha",
                 "motion": "Pohyb",
                 "panic": "Panika",
-                "tamper": "Sabotáž"
+                "tamper": "Sabotáž",
+                "tilt": "Náklon",
+                "vibration": "Vibrace"
             }
         },
         "deactivate_mode": {

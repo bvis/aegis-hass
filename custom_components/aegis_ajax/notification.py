@@ -57,6 +57,10 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+# Push events that only exist as a push (no device status carries them), and
+# the status key whose binary sensor they turn on for a moment (#715).
+_PUSH_ALERT_STATUS_KEYS: dict[str, str] = {"vibration": "vibration", "tilt": "tilt"}
+
 STORAGE_KEY = f"{DOMAIN}_fcm_credentials"
 # Records the SHA-256 fingerprint of the most recent credential set that
 # Google terminally rejected, so we don't re-hit the Firebase project on every
@@ -1501,7 +1505,7 @@ class AjaxNotificationListener:
         raw: bytes,
         space_id: str | None = None,
     ) -> None:
-        """Mirror a doorbell ring / motion push onto the source device (#173).
+        """Mirror a doorbell ring, motion, shock or tilt push onto the source device (#173, #715).
 
         Resolves the source device from the `device_id` carried in the push
         (`_extract_source_info`). For doorbell rings, when no usable device id
@@ -1522,7 +1526,7 @@ class AjaxNotificationListener:
         firmware turns out to ship a source shape we don't decode, the next
         debug capture shows it without another code round-trip.
         """
-        if event_type not in (DOORBELL_EVENT_TYPE, MOTION_EVENT_TYPE):
+        if event_type not in (DOORBELL_EVENT_TYPE, MOTION_EVENT_TYPE, *_PUSH_ALERT_STATUS_KEYS):
             return
 
         devices = getattr(self._coordinator, "devices", {}) or {}
@@ -1573,6 +1577,12 @@ class AjaxNotificationListener:
             )
         elif event_type == MOTION_EVENT_TYPE:
             self._dispatch_to_loop(self._coordinator.apply_push_device_motion, resolved)
+        else:
+            self._dispatch_to_loop(
+                self._coordinator.apply_push_device_alert,
+                resolved,
+                _PUSH_ALERT_STATUS_KEYS[event_type],
+            )
 
     def _resolve_future_on_loop(
         self,

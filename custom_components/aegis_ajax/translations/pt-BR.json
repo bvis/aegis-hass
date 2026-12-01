@@ -438,7 +438,9 @@
                             "malfunction": "Falha",
                             "motion": "Movimento",
                             "panic": "Pânico",
-                            "tamper": "Violação"
+                            "tamper": "Violação",
+                            "tilt": "Inclinação",
+                            "vibration": "Vibração"
                         }
                     }
                 }
@@ -803,7 +805,9 @@
             "malfunction": "Falha",
             "motion": "Movimento",
             "panic": "Pânico",
-            "tamper": "Violação"
+            "tamper": "Violação",
+            "tilt": "Inclinação",
+            "vibration": "Vibração"
         }
     },
     "selector": {
@@ -833,7 +837,9 @@
                 "malfunction": "Falha",
                 "motion": "Movimento",
                 "panic": "Pânico",
-                "tamper": "Violação"
+                "tamper": "Violação",
+                "tilt": "Inclinação",
+                "vibration": "Vibração"
             }
         },
         "deactivate_mode": {

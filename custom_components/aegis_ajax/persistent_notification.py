@@ -46,6 +46,8 @@ _EVENT_HEADLINES: dict[str, str] = {
     "flood": "Flood detected",
     "glass_break": "Glass break detected",
     "motion": "Motion detected",
+    "vibration": "Vibration detected",
+    "tilt": "Tilt detected",
     "door_open": "Door opened",
     "doorbell_pressed": "Doorbell pressed",
     "arm": "Armed",

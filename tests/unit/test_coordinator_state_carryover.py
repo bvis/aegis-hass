@@ -165,7 +165,7 @@ def test_a_motion_push_turns_motion_on_stamps_it_and_schedules_the_auto_off() ->
     device = _full_device()
     coordinator.devices["d1"] = device
     earlier = MagicMock()
-    coordinator._motion_off_cancels["d1"] = earlier
+    coordinator._alert_off_cancels[("d1", "motion_detected")] = earlier
     with (
         patch("time.time", return_value=1_700_000_123.9),
         patch("homeassistant.helpers.event.async_call_later") as call_later,
@@ -182,7 +182,7 @@ def test_a_motion_push_turns_motion_on_stamps_it_and_schedules_the_auto_off() ->
     # The earlier auto-off is cancelled and a new one armed.
     earlier.assert_called_once_with()
     assert call_later.call_args.args[:2] == (coordinator.hass, module.MOTION_PUSH_AUTO_OFF_SECONDS)
-    assert coordinator._motion_off_cancels == {"d1": call_later.return_value}
+    assert coordinator._alert_off_cancels == {("d1", "motion_detected"): call_later.return_value}
 
     # When it fires, motion goes off and nothing else changes.
     coordinator.async_set_updated_data.reset_mock()
@@ -192,8 +192,24 @@ def test_a_motion_push_turns_motion_on_stamps_it_and_schedules_the_auto_off() ->
         "motion_detected": False,
         "motion_detected_at": 1_700_000_123,
     }
-    assert coordinator._motion_off_cancels == {}
+    assert coordinator._alert_off_cancels == {}
     coordinator.async_set_updated_data.assert_called_once()
+
+
+def test_a_shock_push_turns_vibration_on_and_off_again_without_a_motion_stamp() -> None:
+    """#715: the DoorProtect Plus vibration sensor follows the shock push."""
+    coordinator = _coordinator_with_stream()
+    device = _full_device()
+    coordinator.devices["d1"] = device
+    with patch("homeassistant.helpers.event.async_call_later") as call_later:
+        coordinator.apply_push_device_alert("d1", "vibration")
+
+    assert coordinator.devices["d1"].statuses == {"tamper": True, "vibration": True}
+    assert coordinator._alert_off_cancels == {("d1", "vibration"): call_later.return_value}
+
+    call_later.call_args.args[2](None)
+    assert coordinator.devices["d1"].statuses == {"tamper": True, "vibration": False}
+    assert coordinator._alert_off_cancels == {}
 
 
 def test_a_motion_push_for_an_unknown_device_does_nothing() -> None:

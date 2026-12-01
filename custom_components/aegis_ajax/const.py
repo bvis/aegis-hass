@@ -590,6 +590,10 @@ HUB_EVENT_TAG_MAP: dict[str, str] = {
     "motion_detected": "motion",
     # Door
     "door_opened": "door_open",
+    # DoorProtect Plus accelerometer (#715): the device stream did not report them,
+    # the push is the only signal, so it also flips the binary sensor briefly.
+    "shock_detected": "vibration",
+    "tilt_detected": "tilt",
     # Doorbell — Wireless DoorBell SKU (#119). The MotionCam Video
     # Doorbell fires its own ring through `VideoEventQualifier` instead;
     # see `VIDEO_EVENT_TAG_MAP` below.
@@ -698,6 +702,8 @@ TAG_PRIORITY: dict[str, int] = {
     "car_detected": 80,
     "pet_detected": 80,
     "door_opened": 80,
+    "shock_detected": 80,
+    "tilt_detected": 80,
     "ring_button_pressed": 80,
     "doorbell_pressed": 80,
     # Tier 50 — user-driven space transitions

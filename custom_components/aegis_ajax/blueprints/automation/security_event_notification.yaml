@@ -25,7 +25,7 @@ blueprint:
         Leave empty to receive all events. Set to a specific event type
         (alarm, tamper, arm, arm_failed, disarm, arm_night, disarm_night, panic,
         battery_low, connection_lost, malfunction, fire, co_alarm, flood,
-        glass_break, motion, door_open) to filter.
+        glass_break, vibration, tilt, motion, door_open) to filter.
       default: ""
       selector:
         text: {}
@@ -59,6 +59,8 @@ blueprint:
         co_alarm: "☁️ CO alarm"
         flood: "💧 Flood"
         glass_break: "💔 Glass break"
+        vibration: "📳 Vibration"
+        tilt: "📐 Tilt"
         motion: "🏃 Motion"
         door_open: "🚪 Door open"
 

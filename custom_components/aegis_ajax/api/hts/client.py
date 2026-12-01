@@ -920,15 +920,21 @@ class HtsClient:
     def _handle_answer(self, msg: HtsMessage) -> None:
         """Hand a hub command's answer to the waiting request."""
         pending = self._pending_hub_command
-        if pending is None:
-            if time.monotonic() < self._hub_command_trace_until:
-                _LOGGER.debug("  hub answered with no command waiting for it (late answer?)")
-            return
         try:
             params = tlv_decode(msg.payload)
         except ValueError:
             return
         if not params or len(params[0]) != 1 or params[0][0] == ACK_KEY_RECEIVED:
+            return
+        if pending is None:
+            # A plain receipt is not an answer, so only a real one is flagged (#714).
+            if time.monotonic() < self._hub_command_trace_until:
+                _LOGGER.debug(
+                    "  hub answered 0x%02x with no command waiting for it (late answer?), "
+                    "echoed seq %s",
+                    params[0][0],
+                    int.from_bytes(params[1]) if len(params) > 1 and len(params[1]) == 3 else "-",
+                )
             return
         # The answer echoes the command's sequence number; skip answers to
         # anything else.
@@ -939,6 +945,12 @@ class HtsClient:
             and len(params[1]) == 3
             and int.from_bytes(params[1]) != seq
         ):
+            _LOGGER.debug(
+                "  hub answer 0x%02x echoes seq %d, not the waiting command's %d: skipped",
+                params[0][0],
+                int.from_bytes(params[1]),
+                seq,
+            )
             return
         _LOGGER.debug(
             "Hub answer to seq %s: 0x%02x %s (params %s)",

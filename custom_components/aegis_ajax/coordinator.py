@@ -580,7 +580,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # device_id -> per-device doorbell event entity (#173)
         self._device_event_entities: dict[str, Any] = {}
         # device_id -> cancel handle for a pending motion auto-off timer (#173)
-        self._motion_off_cancels: dict[str, Any] = {}
+        self._alert_off_cancels: dict[tuple[str, str], Any] = {}
         self.last_photo_urls: dict[str, str] = {}
         # Incremented after saving a historical alarm image. Camera entities
         # compare it before serving a cached `last.jpg`, so a dashboard shows
@@ -4208,10 +4208,18 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Video doorbells (and other video-edge devices) only report motion over
         FCM — never in the gRPC snapshot — so their `motion` binary_sensor
-        stayed `off` forever. This sets `motion_detected=True` immediately,
-        records the detection time, and schedules an auto-off after
-        `MOTION_PUSH_AUTO_OFF_SECONDS` so the sensor self-clears like a PIR
-        detector. No-ops for unknown devices. (#173)
+        stayed `off` forever. (#173)
+        """
+        self.apply_push_device_alert(device_id, "motion_detected")
+
+    def apply_push_device_alert(self, device_id: str, key: str) -> None:
+        """Turn a momentary status on from a push, and off again by itself.
+
+        Sets `key` immediately and schedules an auto-off after
+        `MOTION_PUSH_AUTO_OFF_SECONDS`, so the binary sensor self-clears like a
+        PIR detector: motion on video devices (#173), a DoorProtect Plus shock
+        or tilt (#715), none of which any device status carries. A motion push
+        also records the detection time. No-ops for unknown devices.
         """
         import time  # noqa: PLC0415
         from dataclasses import replace as dc_replace  # noqa: PLC0415
@@ -4222,35 +4230,40 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if device is None:
             return
         new_statuses = dict(device.statuses)
-        new_statuses["motion_detected"] = True
-        new_statuses["motion_detected_at"] = int(time.time())
+        new_statuses[key] = True
+        if key == "motion_detected":
+            new_statuses["motion_detected_at"] = int(time.time())
         self.devices[device_id] = dc_replace(device, statuses=new_statuses)
         self.async_set_updated_data({"spaces": self.spaces, "devices": self.devices})
 
         # Re-trigger extends the window: cancel a pending auto-off first.
-        cancel = self._motion_off_cancels.pop(device_id, None)
+        cancel = self._alert_off_cancels.pop((device_id, key), None)
         if cancel is not None:
             cancel()
         # The action MUST be a HA `@callback`: async_call_later classifies a
         # plain sync function as an executor job and runs it in a worker thread,
-        # where `_clear_device_motion`'s `async_set_updated_data` would write
+        # where `_clear_device_alert`'s `async_set_updated_data` would write
         # entity state off-loop (the RuntimeError storm in #173 on beta.8).
-        self._motion_off_cancels[device_id] = async_call_later(
+        self._alert_off_cancels[(device_id, key)] = async_call_later(
             self.hass,
             MOTION_PUSH_AUTO_OFF_SECONDS,
-            callback(lambda _now: self._clear_device_motion(device_id)),
+            callback(lambda _now: self._clear_device_alert(device_id, key)),
         )
 
     def _clear_device_motion(self, device_id: str) -> None:
         """Reset a device's `motion_detected` status to off (auto-off). (#173)"""
+        self._clear_device_alert(device_id, "motion_detected")
+
+    def _clear_device_alert(self, device_id: str, key: str) -> None:
+        """Reset a push-driven status to off (auto-off)."""
         from dataclasses import replace as dc_replace  # noqa: PLC0415
 
-        self._motion_off_cancels.pop(device_id, None)
+        self._alert_off_cancels.pop((device_id, key), None)
         device = self.devices.get(device_id)
-        if device is None or not device.statuses.get("motion_detected"):
+        if device is None or not device.statuses.get(key):
             return
         new_statuses = dict(device.statuses)
-        new_statuses["motion_detected"] = False
+        new_statuses[key] = False
         self.devices[device_id] = dc_replace(device, statuses=new_statuses)
         self.async_set_updated_data({"spaces": self.spaces, "devices": self.devices})
 
