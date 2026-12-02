@@ -14,7 +14,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from custom_components.aegis_ajax.const import DOMAIN
 from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
-from custom_components.aegis_ajax.device_handlers import capabilities_for
+from custom_components.aegis_ajax.device_handlers import SLOW_PHOD_DEVICE_TYPES, capabilities_for
 from custom_components.aegis_ajax.entity import (
     async_start_sound_test,
     build_device_info,
@@ -228,7 +228,12 @@ class AjaxCapturePhotoButton(CoordinatorEntity[AjaxCobrandedCoordinator], Button
             )
 
         # The hub delivers the captured photo's id asynchronously via an FCM push.
-        notification_id = await listener.wait_for_notification_id(self._device_id, timeout=15.0)
+        # The plain MotionCam sends its photo over the slower radio link, so
+        # give it longer. Waiting is free: it ends as soon as the push arrives.
+        # 60 s is a guess with no hardware here; tune it on the first
+        # report of a timeout whose photo did show up in the Ajax app.
+        timeout = 60.0 if self._device_type in SLOW_PHOD_DEVICE_TYPES else 15.0
+        notification_id = await listener.wait_for_notification_id(self._device_id, timeout=timeout)
         if not notification_id:
             _LOGGER.warning(
                 "No photo notification arrived for %s within the timeout", self._device_id
