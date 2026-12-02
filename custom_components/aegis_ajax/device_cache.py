@@ -170,7 +170,10 @@ def _deserialize_device(data: dict[str, Any]) -> Device:
         state=DeviceState(str(data["state"])),
         malfunctions=int(data.get("malfunctions", 0)),
         bypassed=bool(data.get("bypassed", False)),
-        statuses=dict(data.get("statuses") or {}),
+        # A cache written before 1.35.0 may still hold one.
+        statuses={
+            k: v for k, v in (data.get("statuses") or {}).items() if k not in _TRANSIENT_STATUS_KEYS
+        },
         battery=(
             None
             if battery is None
