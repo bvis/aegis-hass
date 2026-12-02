@@ -58,6 +58,7 @@ _UPDATE_TYPE_REMOVE = 3
 PHOD_V2_DEVICE_TYPES: dict[str, int] = {
     "motion_cam": 1,
     "motion_cam_phod": 1,
+    "motion_cam_superior_phod": 1,
     "motion_cam_outdoor": 2,
     "motion_cam_outdoor_phod": 2,
     "motion_cam_outdoor_two_four_phod": 2,

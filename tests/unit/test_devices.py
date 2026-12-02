@@ -4016,6 +4016,27 @@ class TestCapturePhotoV2:
         assert idx != -1
         assert request[idx + 1] == 2, "Outdoor 2/4 PhOD must send MOTION_CAM_OUTDOOR"
 
+    @pytest.mark.asyncio
+    async def test_capture_photo_superior_phod_sends_indoor_type(self) -> None:
+        """The MotionCam Superior PhOD goes out as MOTION_CAM, as the Ajax app sends it (#472)."""
+        api = self._make_api()
+
+        captured_request: list[bytes] = []
+
+        async def _capture(request_bytes: bytes, **kwargs: object) -> bytes:
+            captured_request.append(request_bytes)
+            return b"\x0a\x00"
+
+        mock_channel = api._client._get_channel.return_value
+        mock_channel.unary_unary.return_value = _capture
+
+        await api.capture_photo("hub-1", "dev-1", "motion_cam_superior_phod")
+
+        request = captured_request[0]
+        idx = request.find(b"\x18")
+        assert idx != -1
+        assert request[idx + 1] == 1, "Superior PhOD must send MOTION_CAM"
+
     def test_every_phod_family_has_an_explicit_v2_device_type(self) -> None:
         """No family carrying `is_phod` may rely on the fallback (#499).
 

@@ -159,7 +159,9 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
     # family getting the entities and the other not. `motion_cam_phod_fibra`
     # joined on the same evidence from #507 (two of them alongside four working
     # `motion_cam_outdoor_phod` on one hub, with the reporter confirming the
-    # Ajax app offers Photo on Demand for them). The remaining unmapped
+    # Ajax app offers Photo on Demand for them). `motion_cam_superior_phod`
+    # joined on a #472 owner confirming the app's Take a photo and the photos
+    # in its event feed; the app sends it as MOTION_CAM. The remaining unmapped
     # MotionCam families in the group below still await that confirmation (#472).
     # Adding a family here is not enough on its own: `is_phod` creates the
     # capture button, whose wire request carries a SEPARATE device-type map in
@@ -172,6 +174,7 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
             "motion_cam_fibra_base",
             "motion_cam_outdoor_two_four_phod",
             "motion_cam_phod_fibra",
+            "motion_cam_superior_phod",
         ),
         ("motion_detected", "tamper", "delay_when_leaving"),
         is_camera=True,
@@ -183,7 +186,6 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
             "motion_cam_hd",
             "motion_cam_s_phod",
             "motion_cam_s_phod_am",
-            "motion_cam_superior_phod",
             "motion_cam_video_base",
             "motion_cam_video_indoor",
         ),

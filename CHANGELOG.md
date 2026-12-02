@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.36.0] - unreleased
+
+**No rush:** photos on demand for the MotionCam Superior PhOD. Install it whenever it suits you.
+
+### Added
+- **MotionCam Superior PhOD: camera and Capture photo button (#472).** It now gets the same camera entity and Capture photo button as the other PhOD MotionCams, plus its alarm photos. Confirmed by @c3dcmps, whose Ajax app offers Take a photo for it. **Requests to Ajax:** one capture request per button press, the same one the app sends.
+
 ## [1.35.0] - unreleased
 
 **No rush:** new features and small fixes. Install it whenever it suits you.
