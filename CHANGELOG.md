@@ -7,10 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.36.0] - unreleased
 
-**No rush:** photos on demand for the MotionCam Superior PhOD. Install it whenever it suits you.
+**No rush:** photos on demand for four more MotionCams. Install it whenever it suits you.
 
 ### Added
-- **MotionCam Superior PhOD: camera and Capture photo button (#472).** It now gets the same camera entity and Capture photo button as the other PhOD MotionCams, plus its alarm photos. Confirmed by @c3dcmps, whose Ajax app offers Take a photo for it. **Requests to Ajax:** one capture request per button press, the same one the app sends.
+- **MotionCam Superior PhOD, S PhOD, S PhOD AM and G3: camera and Capture photo button (#472).** They now get the same camera entity and Capture photo button as the other PhOD MotionCams, plus their alarm photos. The Ajax app offers Take a photo for all four; @c3dcmps confirmed it on a Superior PhOD. The button only works if your hub supports Photo on demand and your user is allowed to use it, as in the app. **Requests to Ajax:** one capture request per button press, the same one the app sends.
 
 ## [1.35.0] - unreleased
 

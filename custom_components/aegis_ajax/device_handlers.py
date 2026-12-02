@@ -161,8 +161,10 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
     # `motion_cam_outdoor_phod` on one hub, with the reporter confirming the
     # Ajax app offers Photo on Demand for them). `motion_cam_superior_phod`
     # joined on a #472 owner confirming the app's Take a photo and the photos
-    # in its event feed; the app sends it as MOTION_CAM. The remaining unmapped
-    # MotionCam families in the group below still await that confirmation (#472).
+    # in its event feed. The S PhOD, S PhOD AM and G3 joined with it because
+    # the Ajax app (3.52) puts all four in the same fast Photo on Demand list
+    # it checks before offering the capture, and sends all four as MOTION_CAM.
+    # `motion_cam_hd` is not in that list (the app no longer knows the family).
     # Adding a family here is not enough on its own: `is_phod` creates the
     # capture button, whose wire request carries a SEPARATE device-type map in
     # `api/devices.PHOD_V2_DEVICE_TYPES`, and an unlisted family there ships a
@@ -175,6 +177,9 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
             "motion_cam_outdoor_two_four_phod",
             "motion_cam_phod_fibra",
             "motion_cam_superior_phod",
+            "motion_cam_s_phod",
+            "motion_cam_s_phod_am",
+            "motion_cam_g3",
         ),
         ("motion_detected", "tamper", "delay_when_leaving"),
         is_camera=True,
@@ -182,10 +187,7 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
     ),
     StaticDeviceHandler(
         (
-            "motion_cam_g3",
             "motion_cam_hd",
-            "motion_cam_s_phod",
-            "motion_cam_s_phod_am",
             "motion_cam_video_base",
             "motion_cam_video_indoor",
         ),

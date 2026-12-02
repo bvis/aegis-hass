@@ -59,6 +59,9 @@ def test_non_lock_does_not_have_lock_capability() -> None:
         "motion_cam_outdoor_two_four_phod",
         "motion_cam_phod_fibra",
         "motion_cam_superior_phod",
+        "motion_cam_s_phod",
+        "motion_cam_s_phod_am",
+        "motion_cam_g3",
     ],
 )
 def test_camera_capability_is_registered(device_type: str) -> None:
@@ -74,6 +77,9 @@ def test_camera_capability_is_registered(device_type: str) -> None:
         "motion_cam_outdoor_two_four_phod",
         "motion_cam_phod_fibra",
         "motion_cam_superior_phod",
+        "motion_cam_s_phod",
+        "motion_cam_s_phod_am",
+        "motion_cam_g3",
     ],
 )
 def test_phod_capability_is_registered(device_type: str) -> None:
@@ -83,7 +89,7 @@ def test_phod_capability_is_registered(device_type: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "device_type", ["motion_cam", "motion_cam_outdoor", "motion_cam_fibra", "motion_cam_g3"]
+    "device_type", ["motion_cam", "motion_cam_outdoor", "motion_cam_fibra", "motion_cam_hd"]
 )
 def test_non_phod_motion_camera_has_no_phod_capability(device_type: str) -> None:
     assert not device_handlers.capabilities_for(_device(device_type)).is_phod
