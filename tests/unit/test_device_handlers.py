@@ -95,6 +95,20 @@ def test_non_phod_motion_camera_has_no_phod_capability(device_type: str) -> None
     assert not device_handlers.capabilities_for(_device(device_type)).is_phod
 
 
+@pytest.mark.parametrize("device_type", ["motion_cam", "motion_cam_outdoor"])
+def test_plain_motion_cam_gets_capture_only_when_the_hub_offers_it(device_type: str) -> None:
+    device = _device(device_type)
+    device.statuses["photo_on_demand"] = True
+    assert device_handlers.capabilities_for(device).is_phod
+
+
+def test_hub_offer_does_not_widen_other_families() -> None:
+    """`motion_cam_fibra` shares the handler but the app never asks it for a photo."""
+    device = _device("motion_cam_fibra")
+    device.statuses["photo_on_demand"] = True
+    assert not device_handlers.capabilities_for(device).is_phod
+
+
 @pytest.mark.parametrize("device_type", ["water_stop", "water_stop_base"])
 def test_valve_capability_is_registered(device_type: str) -> None:
     assert device_handlers.capabilities_for(_device(device_type)).is_valve

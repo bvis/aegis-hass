@@ -1099,17 +1099,26 @@ class TestSpreadPropertiesParser:
         assert result == {"switch_ch1": True}
 
     def test_unrelated_spread_properties_ignored(self) -> None:
-        # photo_on_demand, billing_company, fire_zones, etc. share the
-        # same oneof but aren't channel-bearing — the parser should leave
-        # them alone instead of throwing.
+        # billing_company, fire_zones, etc. share the same oneof but
+        # aren't channel-bearing — the parser should leave them alone
+        # instead of throwing.
         from v3.mobilegwsvc.commonmodels.hub.device.light import light_hub_device_pb2
 
         hub_dev = light_hub_device_pb2.LightHubDevice()
         spread = hub_dev.spread_properties.add()
-        spread.photo_on_demand.SetInParent()
+        spread.fire_zones.SetInParent()
 
         result = DevicesApi._parse_spread_properties(hub_dev)
         assert result == {}
+
+    def test_photo_on_demand_entry_marks_the_detector(self) -> None:
+        """Its presence is the hub saying a photo can be asked of this detector."""
+        from v3.mobilegwsvc.commonmodels.hub.device.light import light_hub_device_pb2
+
+        hub_dev = light_hub_device_pb2.LightHubDevice()
+        hub_dev.spread_properties.add().photo_on_demand.SetInParent()
+
+        assert DevicesApi._parse_spread_properties(hub_dev) == {"photo_on_demand": True}
 
     def test_no_spread_properties_returns_empty(self) -> None:
         from v3.mobilegwsvc.commonmodels.hub.device.light import light_hub_device_pb2
@@ -4073,7 +4082,7 @@ class TestCapturePhotoV2:
             device_type
             for device_type in device_handlers._DEVICE_HANDLERS
             if device_handlers.capabilities_for(_device(device_type)).is_phod
-        }
+        } | device_handlers.SLOW_PHOD_DEVICE_TYPES
         assert phod_families, "no PhOD families found - the registry lookup broke"
         unmapped = phod_families - set(PHOD_V2_DEVICE_TYPES)
         assert not unmapped, (

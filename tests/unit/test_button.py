@@ -57,6 +57,8 @@ def _make_coordinator() -> object:
             hass=hass, client=client, space_ids=["s1"], poll_interval=30
         )
     coordinator.hass = hass
+    # `DataUpdateCoordinator.__init__` is patched out, so there is no listener list.
+    coordinator.async_add_listener = MagicMock()
     return coordinator
 
 
@@ -176,6 +178,48 @@ class TestCapturePhotoButtonSetup:
         await async_setup_entry(MagicMock(), entry, added.extend)
 
         assert [entity.unique_id for entity in added] == ["aegis_ajax_phod_capture_photo"]
+
+    @pytest.mark.asyncio
+    async def test_plain_motion_cam_button_arrives_with_the_hub_offer(self) -> None:
+        """Setup runs on the saved device list; the offer comes with live data."""
+        from custom_components.aegis_ajax.button import async_setup_entry
+
+        coordinator = _make_coordinator()
+        camera = Device(
+            id="cam",
+            hub_id="hub-1",
+            name="Camera",
+            device_type="motion_cam",
+            room_id=None,
+            group_id=None,
+            state=DeviceState.ONLINE,
+            malfunctions=0,
+            bypassed=False,
+            statuses={},
+            battery=None,
+        )
+        coordinator.devices = {"cam": camera}
+        coordinator.rooms = {}
+        coordinator.spaces = {}
+        added: list[object] = []
+
+        await async_setup_entry(MagicMock(), MagicMock(runtime_data=coordinator), added.extend)
+        assert added == []
+        on_update = coordinator.async_add_listener.call_args.args[0]
+
+        on_update()
+        assert added == []
+
+        camera.statuses["photo_on_demand"] = True
+        on_update()
+        on_update()
+        assert [entity.unique_id for entity in added] == ["aegis_ajax_cam_capture_photo"]
+        button = added[0]
+        button.coordinator.last_update_success = True
+        assert button.available
+
+        del camera.statuses["photo_on_demand"]
+        assert not button.available
 
 
 class TestRefreshHubButtonPress:

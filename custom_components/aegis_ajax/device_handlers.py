@@ -481,6 +481,16 @@ _NIGHT_MODE_ARM_EXTRA_TYPES = frozenset(
 )
 
 
+# The plain MotionCam and MotionCam Outdoor take a photo on demand only on hubs
+# that support it for them (the Ajax app keeps them in a separate list from the
+# PhOD models and checks a hub capability first). Ajax tells us per detector:
+# the device stream carries a `photo_on_demand` entry exactly when the app would
+# offer "Take a photo", so these two get the capture button only with it.
+# Listing them unconditionally would give every owner on another hub a button
+# that can only fail (#503). Both must be in `api/devices.PHOD_V2_DEVICE_TYPES`.
+SLOW_PHOD_DEVICE_TYPES: frozenset[str] = frozenset({"motion_cam", "motion_cam_outdoor"})
+
+
 def capabilities_for(device: Device) -> DeviceCapabilities:
     """Return device capabilities for the given device."""
     capabilities = get_device_handler(device.device_type).capabilities(device)
@@ -495,6 +505,8 @@ def capabilities_for(device: Device) -> DeviceCapabilities:
         )
     if device_type in HTS_TEMPERATURE_DEVICE_TYPES:
         capabilities = dataclasses.replace(capabilities, has_hts_temperature=True)
+    if device_type in SLOW_PHOD_DEVICE_TYPES and device.statuses.get("photo_on_demand"):
+        capabilities = dataclasses.replace(capabilities, is_phod=True)
     if (
         "delay_when_leaving" in capabilities.binary_sensor_keys
         or device_type in _NIGHT_MODE_ARM_EXTRA_TYPES
