@@ -8,12 +8,13 @@ from typing import TYPE_CHECKING
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.const import EntityCategory
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from custom_components.aegis_ajax.const import DOMAIN
 from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
-from custom_components.aegis_ajax.device_handlers import capabilities_for
+from custom_components.aegis_ajax.device_handlers import SLOW_PHOD_DEVICE_TYPES, capabilities_for
 from custom_components.aegis_ajax.entity import (
     async_start_sound_test,
     build_device_info,
@@ -34,16 +35,25 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator: AjaxCobrandedCoordinator = entry.runtime_data
-    entities: list[ButtonEntity] = [
-        AjaxCapturePhotoButton(
-            coordinator=coordinator,
-            device_id=device_id,
-            hub_id=device.hub_id,
-            device_type=device.device_type,
-        )
-        for device_id, device in coordinator.devices.items()
-        if capabilities_for(device).is_phod
-    ]
+    with_capture: set[str] = set()
+
+    def _new_capture_buttons() -> list[ButtonEntity]:
+        new: list[ButtonEntity] = []
+        for device_id, device in coordinator.devices.items():
+            if device_id in with_capture or not capabilities_for(device).is_phod:
+                continue
+            with_capture.add(device_id)
+            new.append(
+                AjaxCapturePhotoButton(
+                    coordinator=coordinator,
+                    device_id=device_id,
+                    hub_id=device.hub_id,
+                    device_type=device.device_type,
+                )
+            )
+        return new
+
+    entities = _new_capture_buttons()
     # Sirens whose type the command can address (#549).
     entities.extend(
         AjaxSirenSoundTestButton(coordinator=coordinator, device_id=device_id)
@@ -64,6 +74,17 @@ async def async_setup_entry(
         entities.append(AjaxRefreshHubButton(coordinator=coordinator, hub_id=hub_id))
         entities.append(AjaxRestoreAfterAlarmButton(coordinator=coordinator, hub_id=hub_id))
     async_add_entities(entities)
+
+    # A plain MotionCam gets its capture button from what the hub reports, and
+    # setup starts from the saved device list, which predates that report on
+    # the first start after an update (and whenever Photo on Demand is switched
+    # on later). Add the button when the live data brings it.
+    @callback
+    def _async_add_late_capture_buttons() -> None:
+        if new := _new_capture_buttons():
+            async_add_entities(new)
+
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_late_capture_buttons))
 
 
 class AjaxRefreshHubButton(CoordinatorEntity[AjaxCobrandedCoordinator], ButtonEntity):
@@ -161,7 +182,14 @@ class AjaxCapturePhotoButton(CoordinatorEntity[AjaxCobrandedCoordinator], Button
     @property
     def available(self) -> bool:
         device = self.coordinator.devices.get(self._device_id)
-        return super().available and device is not None and device.is_online
+        return (
+            super().available
+            and device is not None
+            and device.is_online
+            # Only ever false for a plain MotionCam whose hub stopped offering
+            # Photo on Demand (switched off in the hub's privacy settings).
+            and capabilities_for(device).is_phod
+        )
 
     async def async_press(self) -> None:
         """Trigger photo capture, retrieve the URL, download and save it.
@@ -200,7 +228,12 @@ class AjaxCapturePhotoButton(CoordinatorEntity[AjaxCobrandedCoordinator], Button
             )
 
         # The hub delivers the captured photo's id asynchronously via an FCM push.
-        notification_id = await listener.wait_for_notification_id(self._device_id, timeout=15.0)
+        # The plain MotionCam sends its photo over the slower radio link, so
+        # give it longer. Waiting is free: it ends as soon as the push arrives.
+        # 60 s is a guess with no hardware here; tune it on the first
+        # report of a timeout whose photo did show up in the Ajax app.
+        timeout = 60.0 if self._device_type in SLOW_PHOD_DEVICE_TYPES else 15.0
+        notification_id = await listener.wait_for_notification_id(self._device_id, timeout=timeout)
         if not notification_id:
             _LOGGER.warning(
                 "No photo notification arrived for %s within the timeout", self._device_id

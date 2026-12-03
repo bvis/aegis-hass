@@ -1099,17 +1099,26 @@ class TestSpreadPropertiesParser:
         assert result == {"switch_ch1": True}
 
     def test_unrelated_spread_properties_ignored(self) -> None:
-        # photo_on_demand, billing_company, fire_zones, etc. share the
-        # same oneof but aren't channel-bearing — the parser should leave
-        # them alone instead of throwing.
+        # billing_company, fire_zones, etc. share the same oneof but
+        # aren't channel-bearing — the parser should leave them alone
+        # instead of throwing.
         from v3.mobilegwsvc.commonmodels.hub.device.light import light_hub_device_pb2
 
         hub_dev = light_hub_device_pb2.LightHubDevice()
         spread = hub_dev.spread_properties.add()
-        spread.photo_on_demand.SetInParent()
+        spread.fire_zones.SetInParent()
 
         result = DevicesApi._parse_spread_properties(hub_dev)
         assert result == {}
+
+    def test_photo_on_demand_entry_marks_the_detector(self) -> None:
+        """Its presence is the hub saying a photo can be asked of this detector."""
+        from v3.mobilegwsvc.commonmodels.hub.device.light import light_hub_device_pb2
+
+        hub_dev = light_hub_device_pb2.LightHubDevice()
+        hub_dev.spread_properties.add().photo_on_demand.SetInParent()
+
+        assert DevicesApi._parse_spread_properties(hub_dev) == {"photo_on_demand": True}
 
     def test_no_spread_properties_returns_empty(self) -> None:
         from v3.mobilegwsvc.commonmodels.hub.device.light import light_hub_device_pb2
@@ -4016,6 +4025,31 @@ class TestCapturePhotoV2:
         assert idx != -1
         assert request[idx + 1] == 2, "Outdoor 2/4 PhOD must send MOTION_CAM_OUTDOOR"
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "family",
+        ["motion_cam_superior_phod", "motion_cam_s_phod", "motion_cam_s_phod_am", "motion_cam_g3"],
+    )
+    async def test_capture_photo_indoor_phod_families_send_indoor_type(self, family: str) -> None:
+        """These families go out as MOTION_CAM, as the Ajax app sends them (#472)."""
+        api = self._make_api()
+
+        captured_request: list[bytes] = []
+
+        async def _capture(request_bytes: bytes, **kwargs: object) -> bytes:
+            captured_request.append(request_bytes)
+            return b"\x0a\x00"
+
+        mock_channel = api._client._get_channel.return_value
+        mock_channel.unary_unary.return_value = _capture
+
+        await api.capture_photo("hub-1", "dev-1", family)
+
+        request = captured_request[0]
+        idx = request.find(b"\x18")
+        assert idx != -1
+        assert request[idx + 1] == 1, f"{family} must send MOTION_CAM"
+
     def test_every_phod_family_has_an_explicit_v2_device_type(self) -> None:
         """No family carrying `is_phod` may rely on the fallback (#499).
 
@@ -4048,7 +4082,7 @@ class TestCapturePhotoV2:
             device_type
             for device_type in device_handlers._DEVICE_HANDLERS
             if device_handlers.capabilities_for(_device(device_type)).is_phod
-        }
+        } | device_handlers.SLOW_PHOD_DEVICE_TYPES
         assert phod_families, "no PhOD families found - the registry lookup broke"
         unmapped = phod_families - set(PHOD_V2_DEVICE_TYPES)
         assert not unmapped, (

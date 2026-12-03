@@ -604,6 +604,13 @@ def _parse_spread_properties(hub_dev: Any) -> dict[str, Any]:  # noqa: ANN401
                 result["humidity"] = lq.actual_humidity
             if lq.HasField("actual_co2"):
                 result["co2"] = lq.actual_co2
+        elif which == "photo_on_demand":
+            # Ajax only sends this entry when the hub and the detector both
+            # support Photo on Demand and the hub has it switched on, the
+            # same check its app runs before offering "Take a photo". It is
+            # what gates the capture button for the plain MotionCam and
+            # MotionCam Outdoor, which only some hubs can ask for a photo.
+            result["photo_on_demand"] = True
     return result
 
 

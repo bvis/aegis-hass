@@ -55,7 +55,7 @@ class TestCameraSetup:
         coordinator.photo_revisions = {}
         coordinator.devices = {
             "camera": _device("camera", "motion_cam"),
-            "not-camera": _device("not-camera", "motion_cam_g3"),
+            "not-camera": _device("not-camera", "motion_cam_hd"),
         }
         coordinator.rooms = {}
         coordinator.hub_registry_id.return_value = None
