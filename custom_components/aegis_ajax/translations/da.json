@@ -95,7 +95,7 @@
             "primary_account_required": "Vælg en eksisterende primær Aegis-konto.",
             "account_label_required": "Indtast en etiket til denne kommando-konto.",
             "spaces_must_match_primary": "Vælg kun områder fra den primære konto.",
-            "spaces_used_by_commands_account": "En kommando-konto bruger et område, du har fjernet. Fjern først det område fra kommando-kontoen."
+            "spaces_used_by_commands_account": "En kommando-konto bruger et område, du har fjernet. Fjern først det område fra kommando-kontoen. Hvis det er kontoens eneste område, så slet kontoen."
         },
         "abort": {
             "already_configured": "Denne konto er allerede konfigureret.",

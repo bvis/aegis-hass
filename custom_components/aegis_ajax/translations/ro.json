@@ -95,7 +95,7 @@
             "primary_account_required": "Selectează un cont Aegis principal existent.",
             "account_label_required": "Introdu o etichetă pentru acest cont de comenzi.",
             "spaces_must_match_primary": "Selectează doar spații ale contului principal.",
-            "spaces_used_by_commands_account": "Un cont de comenzi folosește un spațiu pe care l-ați eliminat. Eliminați mai întâi acel spațiu din contul de comenzi."
+            "spaces_used_by_commands_account": "Un cont de comenzi folosește un spațiu pe care l-ați eliminat. Eliminați mai întâi acel spațiu din contul de comenzi. Dacă este singurul spațiu al acelui cont, ștergeți contul."
         },
         "abort": {
             "already_configured": "Acest cont este deja configurat.",

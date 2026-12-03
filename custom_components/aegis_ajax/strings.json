@@ -95,7 +95,7 @@
             "primary_account_required": "Select an existing primary Aegis account for this commands-only account.",
             "account_label_required": "Enter a label for this commands-only account.",
             "spaces_must_match_primary": "Select only spaces that belong to the selected primary account.",
-            "spaces_used_by_commands_account": "A commands-only account uses a space you removed. Remove that space from the commands-only account first."
+            "spaces_used_by_commands_account": "A commands-only account uses a space you removed. Remove that space from the commands-only account first. If it is that account's only space, delete the account."
         },
         "abort": {
             "already_configured": "This account is already configured.",

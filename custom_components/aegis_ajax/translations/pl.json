@@ -95,7 +95,7 @@
             "primary_account_required": "Wybierz istniejące główne konto Aegis.",
             "account_label_required": "Wpisz etykietę tego konta poleceń.",
             "spaces_must_match_primary": "Wybierz tylko przestrzenie z konta głównego.",
-            "spaces_used_by_commands_account": "Konto poleceń używa przestrzeni, którą usunięto. Najpierw usuń tę przestrzeń z konta poleceń."
+            "spaces_used_by_commands_account": "Konto poleceń używa przestrzeni, którą usunięto. Najpierw usuń tę przestrzeń z konta poleceń. Jeśli to jedyna przestrzeń tego konta, usuń konto."
         },
         "abort": {
             "already_configured": "To konto jest już skonfigurowane.",

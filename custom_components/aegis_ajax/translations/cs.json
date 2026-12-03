@@ -95,7 +95,7 @@
             "primary_account_required": "Vyberte existující primární účet Aegis.",
             "account_label_required": "Zadejte štítek pro tento účet pouze pro příkazy.",
             "spaces_must_match_primary": "Vyberte pouze prostory z primárního účtu.",
-            "spaces_used_by_commands_account": "Prostor, který jste odebrali, používá účet pouze pro příkazy. Nejprve tento prostor odeberte z účtu pouze pro příkazy."
+            "spaces_used_by_commands_account": "Prostor, který jste odebrali, používá účet pouze pro příkazy. Nejprve tento prostor odeberte z účtu pouze pro příkazy. Pokud je to jediný prostor toho účtu, účet smažte."
         },
         "abort": {
             "already_configured": "Tento účet je již nakonfigurován.",
