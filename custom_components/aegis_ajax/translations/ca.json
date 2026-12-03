@@ -43,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Reconfigurar Aegis for Ajax",
-                "description": "Actualitza les credencials del compte.",
+                "description": "Actualitza les credencials del compte. Després pots canviar quins espais inclou aquesta entrada.",
                 "data": {
                     "email": "Correu electrònic",
                     "password": "Contrasenya",
@@ -94,14 +94,15 @@
             "unknown": "S'ha produit un error inesperat.",
             "primary_account_required": "Selecciona un compte Aegis principal existent.",
             "account_label_required": "Introdueix una etiqueta per a aquest compte de comandes.",
-            "spaces_must_match_primary": "Selecciona només espais del compte principal."
+            "spaces_must_match_primary": "Selecciona només espais del compte principal.",
+            "spaces_used_by_commands_account": "Un compte de comandes fa servir un espai que has tret. Treu primer aquest espai del compte de comandes."
         },
         "abort": {
             "already_configured": "Aquest compte ja esta configurat.",
             "account_locked": "Compte bloquejat. Torna-ho a provar mes tard.",
             "reauth_successful": "Reautenticacio correcta.",
             "already_in_progress": "La configuració ja està en curs. Completeu o cancel·leu el flux existent.",
-            "reconfigure_successful": "Credencials actualitzades correctament.",
+            "reconfigure_successful": "Canvis desats.",
             "cannot_connect": "No es pot connectar als servidors d'Ajax."
         }
     },

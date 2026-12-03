@@ -774,7 +774,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # `get_devices_snapshot` call. Tests construct the coordinator
         # without an entry_id; in that mode the cache is disabled.
         self._devices_cache: DevicesCache | None = (
-            DevicesCache(hass, entry_id) if entry_id else None
+            DevicesCache(hass, entry_id, space_ids) if entry_id else None
         )
 
         # What the hub's battery deltas actually carry (#506). Disabled in the
