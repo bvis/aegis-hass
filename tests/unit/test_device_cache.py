@@ -84,6 +84,14 @@ class TestSerialization:
         roundtripped = _deserialize_device(_serialize_device(d))
         assert roundtripped.statuses == {"tamper": True}
 
+    def test_drops_momentary_alerts_a_cache_from_before_held(self) -> None:
+        """A cache saved before the filter existed still holds them."""
+        from custom_components.aegis_ajax.device_cache import _deserialize_device
+
+        data = _serialize_device(_make_device("d5"))
+        data["statuses"] = {"motion_detected": True, "tamper": False}
+        assert _deserialize_device(data).statuses == {"tamper": False}
+
 
 class TestDevicesCache:
     @pytest.mark.asyncio
