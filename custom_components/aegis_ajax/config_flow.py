@@ -393,6 +393,11 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Could not list Ajax spaces after login")
                 await self._async_close_client()
                 return self.async_abort(reason="cannot_connect")
+            if not spaces:
+                # list_spaces() answers [] when the request fails: a selector
+                # with no options could never be submitted
+                await self._async_close_client()
+                return self.async_abort(reason="cannot_connect")
             if self._account_role == ACCOUNT_ROLE_COMMANDS_ONLY:
                 primary_entry = self.hass.config_entries.async_get_entry(self._primary_entry_id)
                 allowed_spaces = (

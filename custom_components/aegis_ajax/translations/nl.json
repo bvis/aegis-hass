@@ -95,7 +95,7 @@
             "primary_account_required": "Selecteer een bestaand primair Aegis-account.",
             "account_label_required": "Voer een label voor dit commando-account in.",
             "spaces_must_match_primary": "Selecteer alleen ruimtes van het primaire account.",
-            "spaces_used_by_commands_account": "Een commando-account gebruikt een ruimte die u hebt verwijderd. Verwijder die ruimte eerst uit dat commando-account."
+            "spaces_used_by_commands_account": "Een commando-account gebruikt een ruimte die u hebt verwijderd. Verwijder die ruimte eerst uit dat commando-account. Is het de enige ruimte van dat account, verwijder dan het account."
         },
         "abort": {
             "already_configured": "Dit account is al geconfigureerd.",

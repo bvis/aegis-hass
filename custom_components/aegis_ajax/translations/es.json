@@ -95,7 +95,7 @@
             "primary_account_required": "Selecciona una cuenta Aegis principal existente.",
             "account_label_required": "Introduce una etiqueta para esta cuenta de comandos.",
             "spaces_must_match_primary": "Selecciona solo espacios de la cuenta principal.",
-            "spaces_used_by_commands_account": "Una cuenta de comandos usa un espacio que has quitado. Quita primero ese espacio de la cuenta de comandos."
+            "spaces_used_by_commands_account": "Una cuenta de comandos usa un espacio que has quitado. Quita primero ese espacio de la cuenta de comandos. Si es el único espacio de esa cuenta, borra la cuenta."
         },
         "abort": {
             "already_configured": "Esta cuenta ya esta configurada.",

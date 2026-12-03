@@ -433,6 +433,18 @@ class TestAsyncStepSelectSpaces:
         assert result["reason"] == "cannot_connect"
         client.close.assert_awaited_once()
 
+    async def test_step_select_spaces_empty_list_aborts_cannot_connect(
+        self, hass: HomeAssistant, client: MagicMock, spaces_api: MagicMock
+    ) -> None:
+        """list_spaces() answers [] on a failed request: abort, no unsubmittable form."""
+        spaces_api.list_spaces.return_value = []
+
+        result = await _submit_user(hass)
+
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "cannot_connect"
+        client.close.assert_awaited_once()
+
     async def test_abandoned_flow_closes_the_client(
         self, hass: HomeAssistant, client: MagicMock
     ) -> None:
@@ -497,7 +509,6 @@ class TestAsyncStepSelectSpaces:
         the implicit `vol.Required` "missing key fails" guarantee, so
         we re-establish it with an explicit `vol.Length(min=1)`.
         """
-        spaces_api.list_spaces.return_value = []
         result = await _submit_user(hass)
 
         schema = result["data_schema"]

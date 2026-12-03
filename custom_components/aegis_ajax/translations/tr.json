@@ -95,7 +95,7 @@
             "primary_account_required": "Mevcut birincil Aegis hesabını seçin.",
             "account_label_required": "Bu komut hesabı için bir etiket girin.",
             "spaces_must_match_primary": "Yalnızca birincil hesaptaki alanları seçin.",
-            "spaces_used_by_commands_account": "Bir komut hesabı, kaldırdığınız bir alanı kullanıyor. Önce o alanı komut hesabından kaldırın."
+            "spaces_used_by_commands_account": "Bir komut hesabı, kaldırdığınız bir alanı kullanıyor. Önce o alanı komut hesabından kaldırın. Bu, o hesabın tek alanıysa hesabı silin."
         },
         "abort": {
             "already_configured": "Bu hesap zaten yapılandırılmış.",
