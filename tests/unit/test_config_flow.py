@@ -433,6 +433,18 @@ class TestAsyncStepSelectSpaces:
         assert result["reason"] == "cannot_connect"
         client.close.assert_awaited_once()
 
+    async def test_step_select_spaces_empty_list_aborts_cannot_connect(
+        self, hass: HomeAssistant, client: MagicMock, spaces_api: MagicMock
+    ) -> None:
+        """list_spaces() answers [] on a failed request: abort, no unsubmittable form."""
+        spaces_api.list_spaces.return_value = []
+
+        result = await _submit_user(hass)
+
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "cannot_connect"
+        client.close.assert_awaited_once()
+
     async def test_abandoned_flow_closes_the_client(
         self, hass: HomeAssistant, client: MagicMock
     ) -> None:
@@ -497,7 +509,6 @@ class TestAsyncStepSelectSpaces:
         the implicit `vol.Required` "missing key fails" guarantee, so
         we re-establish it with an explicit `vol.Length(min=1)`.
         """
-        spaces_api.list_spaces.return_value = []
         result = await _submit_user(hass)
 
         schema = result["data_schema"]
@@ -865,6 +876,7 @@ class TestReloadsExactlyOnce:
         self,
         hass: HomeAssistant,
         client: MagicMock,
+        spaces_api: MagicMock,
         setup_entry: AsyncMock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -879,6 +891,9 @@ class TestReloadsExactlyOnce:
             result = await hass.config_entries.flow.async_configure(
                 result["flow_id"], {"email": "new@example.com", "password": "pw"}
             )
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], {"spaces": ["space-1"]}
+            )
             await hass.async_block_till_done()
 
         assert result["reason"] == "reconfigure_successful"
@@ -886,6 +901,7 @@ class TestReloadsExactlyOnce:
         assert "update listener" not in caplog.text
 
 
+@pytest.mark.usefixtures("spaces_api")
 class TestAsyncFinishReconfigure:
     """Reconfiguring to a different account must refresh the entry's visible
     title and unique_id, not just its data (#241)."""
@@ -903,8 +919,25 @@ class TestAsyncFinishReconfigure:
         return _entry(hass, {"email": "old@example.com", "app_label": "Ajax", **data})
 
     @staticmethod
+    async def _pick_spaces(
+        hass: HomeAssistant, result: dict[str, Any], spaces: list[str] | None = None
+    ) -> dict[str, Any]:
+        """Answer the spaces step that follows a successful login (#717)."""
+        if result.get("step_id") != "select_spaces":
+            return result
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"spaces": spaces or ["space-1"]}
+        )
+        await hass.async_block_till_done()
+        return result
+
+    @classmethod
     async def _reconfigure(
-        hass: HomeAssistant, entry: MockConfigEntry, email: str = "new@example.com"
+        cls,
+        hass: HomeAssistant,
+        entry: MockConfigEntry,
+        email: str = "new@example.com",
+        spaces: list[str] | None = None,
     ) -> dict[str, Any]:
         result = await entry.start_reconfigure_flow(hass)
         assert result["step_id"] == "reconfigure"
@@ -912,7 +945,7 @@ class TestAsyncFinishReconfigure:
             result["flow_id"], {"email": email, "password": "pw"}
         )
         await hass.async_block_till_done()
-        return result
+        return await cls._pick_spaces(hass, result, spaces)
 
     async def test_reconfigure_form_prefills_the_entry(self, hass: HomeAssistant) -> None:
         entry = self._make_entry(hass, app_label="Verux")
@@ -1052,7 +1085,7 @@ class TestAsyncFinishReconfigure:
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"totp_code": "123456"}
         )
-        await hass.async_block_till_done()
+        result = await self._pick_spaces(hass, result)
 
         assert result["reason"] == "reconfigure_successful"
         client.login_totp.assert_awaited_once_with(
@@ -1081,6 +1114,106 @@ class TestAsyncFinishReconfigure:
 
         assert result["step_id"] == "reconfigure_2fa"
         assert result["errors"]["base"] == key
+
+    @staticmethod
+    def _spaces_selector(result: dict[str, Any]) -> tuple[Any, SelectSelector]:
+        schema = result["data_schema"]
+        marker = next(k for k in schema.schema if str(k) == "spaces")
+        validator = schema.schema[marker]
+        return marker, next(v for v in validator.validators if isinstance(v, SelectSelector))
+
+    async def _at_spaces_step(self, hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, Any]:
+        result = await entry.start_reconfigure_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"email": entry.data["email"], "password": "pw"}
+        )
+        assert result["step_id"] == "select_spaces"
+        return result
+
+    async def test_reconfigure_adds_a_second_space_to_the_entry(
+        self, hass: HomeAssistant, client: MagicMock, spaces_api: MagicMock
+    ) -> None:
+        """A second space no longer means deleting and re-adding the entry (#717)."""
+        spaces_api.list_spaces.return_value = [_space("s1", "Home"), _space("s2", "Office")]
+        entry = _entry(hass, {"email": "old@example.com", "app_label": "Ajax", "spaces": ["s1"]})
+
+        result = await self._at_spaces_step(hass, entry)
+        marker, selector = self._spaces_selector(result)
+        assert marker.default() == ["s1"]
+        assert [o["value"] for o in selector.config["options"]] == ["s1", "s2"]
+
+        result = await self._pick_spaces(hass, result, ["s1", "s2"])
+
+        assert result["reason"] == "reconfigure_successful"
+        assert entry.data["spaces"] == ["s1", "s2"]
+        assert entry.unique_id == "old@example.com"
+        client.close.assert_awaited()
+
+    async def test_reconfigure_does_not_preselect_a_space_the_account_lost(
+        self, hass: HomeAssistant, client: MagicMock, spaces_api: MagicMock
+    ) -> None:
+        spaces_api.list_spaces.return_value = [_space("s1", "Home")]
+        entry = _entry(
+            hass, {"email": "old@example.com", "app_label": "Ajax", "spaces": ["s1", "gone"]}
+        )
+
+        marker, _ = self._spaces_selector(await self._at_spaces_step(hass, entry))
+
+        assert marker.default() == ["s1"]
+
+    async def test_reconfigure_commands_only_lists_only_the_primary_spaces(
+        self, hass: HomeAssistant, client: MagicMock, spaces_api: MagicMock
+    ) -> None:
+        spaces_api.list_spaces.return_value = [_space("s1", "Home"), _space("s2", "Office")]
+        primary = _entry(hass, {"email": "main@example.com", "app_label": "Ajax", "spaces": ["s1"]})
+        entry = _entry(
+            hass,
+            {
+                "email": "kid@example.com",
+                "app_label": "Ajax",
+                "spaces": ["s1"],
+                "account_role": "commands_only",
+                "primary_entry_id": primary.entry_id,
+                "account_label": "Kid",
+            },
+        )
+
+        result = await self._at_spaces_step(hass, entry)
+        _, selector = self._spaces_selector(result)
+
+        assert [o["value"] for o in selector.config["options"]] == ["s1"]
+        await self._pick_spaces(hass, result, ["s1"])
+        # It keeps its label as the title, not the email.
+        assert entry.title == "Ajax Security (Kid)"
+
+    async def test_reconfigure_refuses_dropping_a_space_a_commands_account_uses(
+        self, hass: HomeAssistant, client: MagicMock, spaces_api: MagicMock
+    ) -> None:
+        """The commands-only entry would otherwise fail to start for good."""
+        spaces_api.list_spaces.return_value = [_space("s1", "Home"), _space("s2", "Office")]
+        entry = _entry(
+            hass, {"email": "main@example.com", "app_label": "Ajax", "spaces": ["s1", "s2"]}
+        )
+        _entry(
+            hass,
+            {
+                "email": "kid@example.com",
+                "app_label": "Ajax",
+                "spaces": ["s2"],
+                "account_role": "commands_only",
+                "primary_entry_id": entry.entry_id,
+                "account_label": "Kid",
+            },
+        )
+
+        result = await self._pick_spaces(hass, await self._at_spaces_step(hass, entry), ["s1"])
+
+        assert result["step_id"] == "select_spaces"
+        assert result["errors"]["base"] == "spaces_used_by_commands_account"
+        assert entry.data["spaces"] == ["s1", "s2"]
+        # The refused form keeps what the user picked, not the stored spaces.
+        marker, _ = self._spaces_selector(result)
+        assert marker.default() == ["s1"]
 
 
 class TestOptionsFlow:

@@ -43,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Reconfigurer Aegis for Ajax",
-                "description": "Mettez à jour vos identifiants.",
+                "description": "Mettez à jour vos identifiants. Vous pourrez ensuite changer les espaces inclus dans cette entrée.",
                 "data": {
                     "email": "E-mail",
                     "password": "Mot de passe",
@@ -94,14 +94,15 @@
             "unknown": "Une erreur inattendue s'est produite.",
             "primary_account_required": "Sélectionnez un compte Aegis principal existant.",
             "account_label_required": "Saisissez un libellé pour ce compte de commandes.",
-            "spaces_must_match_primary": "Sélectionnez uniquement des espaces du compte principal."
+            "spaces_must_match_primary": "Sélectionnez uniquement des espaces du compte principal.",
+            "spaces_used_by_commands_account": "Un compte de commandes utilise un espace que vous avez retiré. Retirez d'abord cet espace du compte de commandes. Si c'est le seul espace de ce compte, supprimez le compte."
         },
         "abort": {
             "already_configured": "Ce compte est déjà configuré.",
             "account_locked": "Compte verrouillé. Veuillez réessayer plus tard.",
             "reauth_successful": "Ré-authentification réussie.",
             "already_in_progress": "La configuration est déjà en cours. Veuillez terminer ou annuler le flux existant.",
-            "reconfigure_successful": "Identifiants mis à jour avec succès.",
+            "reconfigure_successful": "Modifications enregistrées.",
             "cannot_connect": "Impossible de se connecter aux serveurs Ajax."
         }
     },

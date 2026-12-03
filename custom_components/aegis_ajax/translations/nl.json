@@ -43,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Aegis for Ajax herconfigureren",
-                "description": "Werk uw accountgegevens bij.",
+                "description": "Werk uw accountgegevens bij. Daarna kunt u wijzigen welke ruimtes deze vermelding bevat.",
                 "data": {
                     "email": "E-mail",
                     "password": "Wachtwoord",
@@ -94,14 +94,15 @@
             "unknown": "Er is een onverwachte fout opgetreden.",
             "primary_account_required": "Selecteer een bestaand primair Aegis-account.",
             "account_label_required": "Voer een label voor dit commando-account in.",
-            "spaces_must_match_primary": "Selecteer alleen ruimtes van het primaire account."
+            "spaces_must_match_primary": "Selecteer alleen ruimtes van het primaire account.",
+            "spaces_used_by_commands_account": "Een commando-account gebruikt een ruimte die u hebt verwijderd. Verwijder die ruimte eerst uit dat commando-account. Is het de enige ruimte van dat account, verwijder dan het account."
         },
         "abort": {
             "already_configured": "Dit account is al geconfigureerd.",
             "account_locked": "Account is vergrendeld. Probeer het later opnieuw.",
             "reauth_successful": "Herverificatie geslaagd.",
             "already_in_progress": "Configuratie is al bezig. Voltooi of annuleer het bestaande proces.",
-            "reconfigure_successful": "Inloggegevens succesvol bijgewerkt.",
+            "reconfigure_successful": "Wijzigingen opgeslagen.",
             "cannot_connect": "Kan geen verbinding maken met de Ajax-servers."
         }
     },

@@ -43,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Aegis for Ajax neu konfigurieren",
-                "description": "Aktualisieren Sie Ihre Zugangsdaten.",
+                "description": "Aktualisieren Sie Ihre Zugangsdaten. Danach können Sie ändern, welche Bereiche dieser Eintrag umfasst.",
                 "data": {
                     "email": "E-Mail",
                     "password": "Passwort",
@@ -94,14 +94,15 @@
             "unknown": "Ein unerwarteter Fehler ist aufgetreten.",
             "primary_account_required": "Wähle ein vorhandenes primäres Aegis-Konto aus.",
             "account_label_required": "Gib eine Bezeichnung für dieses Befehls-konto ein.",
-            "spaces_must_match_primary": "Wähle nur Bereiche des primären Kontos aus."
+            "spaces_must_match_primary": "Wähle nur Bereiche des primären Kontos aus.",
+            "spaces_used_by_commands_account": "Ein Befehls-konto nutzt einen Bereich, den Sie entfernt haben. Entfernen Sie diesen Bereich zuerst aus dem Befehls-konto. Ist es der einzige Bereich dieses Kontos, löschen Sie das Konto."
         },
         "abort": {
             "already_configured": "Dieses Konto ist bereits konfiguriert.",
             "account_locked": "Konto ist gesperrt. Bitte versuchen Sie es später erneut.",
             "reauth_successful": "Erneute Authentifizierung erfolgreich.",
             "already_in_progress": "Konfiguration läuft bereits. Bitte schließen Sie den vorhandenen Vorgang ab.",
-            "reconfigure_successful": "Zugangsdaten erfolgreich aktualisiert.",
+            "reconfigure_successful": "Änderungen gespeichert.",
             "cannot_connect": "Verbindung zu Ajax-Servern nicht möglich."
         }
     },

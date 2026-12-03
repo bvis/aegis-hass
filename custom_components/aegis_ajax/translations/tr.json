@@ -43,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Aegis for Ajax — Yeniden yapılandır",
-                "description": "Hesap kimlik bilgilerinizi güncelleyin.",
+                "description": "Hesap kimlik bilgilerinizi güncelleyin. Ardından bu kaydın hangi alanları içereceğini değiştirebilirsiniz.",
                 "data": {
                     "email": "E-posta",
                     "password": "Şifre",
@@ -94,14 +94,15 @@
             "unknown": "Beklenmeyen bir hata oluştu.",
             "primary_account_required": "Mevcut birincil Aegis hesabını seçin.",
             "account_label_required": "Bu komut hesabı için bir etiket girin.",
-            "spaces_must_match_primary": "Yalnızca birincil hesaptaki alanları seçin."
+            "spaces_must_match_primary": "Yalnızca birincil hesaptaki alanları seçin.",
+            "spaces_used_by_commands_account": "Bir komut hesabı, kaldırdığınız bir alanı kullanıyor. Önce o alanı komut hesabından kaldırın. Bu, o hesabın tek alanıysa hesabı silin."
         },
         "abort": {
             "already_configured": "Bu hesap zaten yapılandırılmış.",
             "account_locked": "Hesap kilitlendi. Lütfen daha sonra tekrar deneyin.",
             "reauth_successful": "Yeniden doğrulama başarılı.",
             "already_in_progress": "Yapılandırma zaten devam ediyor. Mevcut akışı tamamlayın veya iptal edin.",
-            "reconfigure_successful": "Kimlik bilgileri başarıyla güncellendi.",
+            "reconfigure_successful": "Değişiklikler kaydedildi.",
             "cannot_connect": "Ajax sunucularına bağlanılamıyor."
         }
     },

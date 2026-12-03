@@ -43,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Reconfigure Aegis for Ajax",
-                "description": "Update your account credentials.",
+                "description": "Update your account credentials. Next you can change which spaces this entry includes.",
                 "data": {
                     "email": "Email",
                     "password": "Password",
@@ -94,14 +94,15 @@
             "unknown": "An unexpected error occurred.",
             "primary_account_required": "Select an existing primary Aegis account for this commands-only account.",
             "account_label_required": "Enter a label for this commands-only account.",
-            "spaces_must_match_primary": "Select only spaces that belong to the selected primary account."
+            "spaces_must_match_primary": "Select only spaces that belong to the selected primary account.",
+            "spaces_used_by_commands_account": "A commands-only account uses a space you removed. Remove that space from the commands-only account first. If it is that account's only space, delete the account."
         },
         "abort": {
             "already_configured": "This account is already configured.",
             "already_in_progress": "Configuration is already in progress. Please complete or cancel the existing flow.",
             "account_locked": "Account is locked. Please try again later.",
             "reauth_successful": "Re-authentication successful.",
-            "reconfigure_successful": "Credentials updated successfully.",
+            "reconfigure_successful": "Changes saved.",
             "cannot_connect": "Cannot connect to Ajax servers."
         }
     },

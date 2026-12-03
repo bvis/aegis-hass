@@ -116,6 +116,10 @@ Before 2026.11, Home Assistant had no Marketplace and community integrations wer
 4. Select which spaces (hubs) to add
 5. Done
 
+To add or remove spaces later, open the entry's menu and choose **Reconfigure**: after the
+login it lists the account's spaces with the current ones ticked. Devices of a space you
+untick stop updating; delete them from their device page.
+
 > **Recommended: use a dedicated Ajax account, separate from the one on your phone.**
 > Instead of your primary admin login, create a separate Ajax account, invite it to
 > your space (Ajax app → space → Users → Invite) and grant it only what the

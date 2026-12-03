@@ -43,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Rekonfiguracja Aegis for Ajax",
-                "description": "Zaktualizuj dane logowania.",
+                "description": "Zaktualizuj dane logowania. Następnie możesz zmienić, które przestrzenie obejmuje ten wpis.",
                 "data": {
                     "email": "E-mail",
                     "password": "Hasło",
@@ -94,14 +94,15 @@
             "unknown": "Wystąpił nieoczekiwany błąd.",
             "primary_account_required": "Wybierz istniejące główne konto Aegis.",
             "account_label_required": "Wpisz etykietę tego konta poleceń.",
-            "spaces_must_match_primary": "Wybierz tylko przestrzenie z konta głównego."
+            "spaces_must_match_primary": "Wybierz tylko przestrzenie z konta głównego.",
+            "spaces_used_by_commands_account": "Konto poleceń używa przestrzeni, którą usunięto. Najpierw usuń tę przestrzeń z konta poleceń. Jeśli to jedyna przestrzeń tego konta, usuń konto."
         },
         "abort": {
             "already_configured": "To konto jest już skonfigurowane.",
             "account_locked": "Konto jest zablokowane. Spróbuj ponownie później.",
             "reauth_successful": "Ponowne uwierzytelnienie zakończone sukcesem.",
             "already_in_progress": "Konfiguracja już trwa. Zakończ lub anuluj istniejący proces.",
-            "reconfigure_successful": "Dane logowania zaktualizowane pomyślnie.",
+            "reconfigure_successful": "Zmiany zapisane.",
             "cannot_connect": "Nie można połączyć się z serwerami Ajax."
         }
     },

@@ -43,7 +43,7 @@
             },
             "reconfigure": {
                 "title": "Genkonfigurer Aegis for Ajax",
-                "description": "Opdater dine kontooplysninger.",
+                "description": "Opdater dine kontooplysninger. Bagefter kan du ændre, hvilke områder denne post omfatter.",
                 "data": {
                     "email": "E-mail",
                     "password": "Adgangskode",
@@ -94,14 +94,15 @@
             "unknown": "Der opstod en uventet fejl.",
             "primary_account_required": "Vælg en eksisterende primær Aegis-konto.",
             "account_label_required": "Indtast en etiket til denne kommando-konto.",
-            "spaces_must_match_primary": "Vælg kun områder fra den primære konto."
+            "spaces_must_match_primary": "Vælg kun områder fra den primære konto.",
+            "spaces_used_by_commands_account": "En kommando-konto bruger et område, du har fjernet. Fjern først det område fra kommando-kontoen. Hvis det er kontoens eneste område, så slet kontoen."
         },
         "abort": {
             "already_configured": "Denne konto er allerede konfigureret.",
             "already_in_progress": "Konfiguration er allerede i gang. Fuldfør eller annuller det eksisterende forløb.",
             "account_locked": "Kontoen er låst. Prøv igen senere.",
             "reauth_successful": "Genautentificering gennemført.",
-            "reconfigure_successful": "Loginoplysningerne er opdateret.",
+            "reconfigure_successful": "Ændringerne er gemt.",
             "cannot_connect": "Kan ikke oprette forbindelse til Ajax-serverne."
         }
     },

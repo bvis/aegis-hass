@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.36.0] - unreleased
+
+**No rush:** change which spaces an account brings in without deleting it. Install it whenever it suits you.
+
+### Added
+- **Change the spaces of an existing entry (#717).** **Reconfigure** now asks for your spaces after the login, with the current ones already ticked, so adding a second hub of the same account no longer means deleting the entry and losing your areas and names. When you untick a space, its devices stop updating and you can delete them from their device page. A commands-only entry can still only pick spaces its main entry has, and the main entry can't drop a space a commands-only entry still uses. Requested by @dkhammocker. **Requests to Ajax:** one list of spaces per Reconfigure, the same request the setup makes.
+
 ## [1.35.0] - 2026-12-03
 
 **No rush:** new features and small fixes. Install it whenever it suits you.

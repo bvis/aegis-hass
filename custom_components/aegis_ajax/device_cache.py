@@ -20,6 +20,8 @@ from custom_components.aegis_ajax.api.models import BatteryInfo, Device
 from custom_components.aegis_ajax.const import DOMAIN, DeviceState
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from homeassistant.core import HomeAssistant
 
 _STORAGE_VERSION = 1
@@ -108,15 +110,26 @@ class BatteryDeltaShapes:
 
 
 class DevicesCache:
-    """Wraps a per-entry Store with serialization for `Device`."""
+    """Wraps a per-entry Store with serialization for `Device`.
 
-    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+    The payload records the spaces it was built for. A cache written for a
+    different selection is ignored (#717): it would bring back the devices of
+    a space the user just removed, and a cold start fetches each selected
+    space's devices instead. A cache from before this field can't tell, so it
+    is dropped too: one cold start per entry after the upgrade. Filtering it
+    by hub instead would lose the Video Edge boxes, whose hub_id is their own.
+    """
+
+    def __init__(self, hass: HomeAssistant, entry_id: str, space_ids: Iterable[str] = ()) -> None:
         self._store: Store[dict[str, Any]] = Store(hass, _STORAGE_VERSION, _storage_key(entry_id))
         self._pending: dict[str, Device] = {}
+        self._space_ids = sorted(space_ids)
 
     async def async_load(self) -> dict[str, Device] | None:
         raw = await self._store.async_load()
         if not raw:
+            return None
+        if not isinstance(raw, dict) or raw.get("spaces") != self._space_ids:
             return None
         try:
             entries = raw["devices"]
@@ -125,7 +138,7 @@ class DevicesCache:
             return None
 
     async def async_save(self, devices: dict[str, Device]) -> None:
-        await self._store.async_save(_build_payload(devices))
+        await self._store.async_save(_build_payload(devices, self._space_ids))
 
     def async_schedule_save(self, devices: dict[str, Device]) -> None:
         """Debounced save — coalesces bursts of stream snapshots into one
@@ -133,11 +146,13 @@ class DevicesCache:
         the boot path where we want the first snapshot persisted now.
         """
         self._pending = devices
-        self._store.async_delay_save(lambda: _build_payload(self._pending), _SAVE_DEBOUNCE_SECONDS)
+        self._store.async_delay_save(
+            lambda: _build_payload(self._pending, self._space_ids), _SAVE_DEBOUNCE_SECONDS
+        )
 
 
-def _build_payload(devices: dict[str, Device]) -> dict[str, Any]:
-    return {"devices": [_serialize_device(d) for d in devices.values()]}
+def _build_payload(devices: dict[str, Device], space_ids: list[str]) -> dict[str, Any]:
+    return {"spaces": space_ids, "devices": [_serialize_device(d) for d in devices.values()]}
 
 
 def _serialize_device(d: Device) -> dict[str, Any]:

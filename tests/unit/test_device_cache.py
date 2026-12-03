@@ -161,3 +161,30 @@ class TestDevicesCache:
         cache.async_schedule_save({"d2": d2})
         payload = data_func()
         assert [entry["id"] for entry in payload["devices"]] == ["d2"]
+
+    @pytest.mark.asyncio
+    async def test_load_ignores_a_cache_built_for_other_spaces(self) -> None:
+        """A space removed in Reconfigure must not come back from the cache (#717)."""
+        cache = DevicesCache(MagicMock(), "entry-1", ["s1"])
+        saved = {"spaces": ["s1", "s2"], "devices": [_serialize_device(_make_device("d1"))]}
+        cache._store.async_load = AsyncMock(return_value=saved)  # type: ignore[method-assign]
+        assert await cache.async_load() is None
+
+        cache = DevicesCache(MagicMock(), "entry-1", ["s2", "s1"])
+        cache._store.async_load = AsyncMock(return_value=saved)  # type: ignore[method-assign]
+        assert await cache.async_load() == {"d1": _make_device("d1")}
+
+    @pytest.mark.asyncio
+    async def test_load_drops_a_cache_from_before_spaces_were_recorded(self) -> None:
+        """It can't tell which spaces it holds, so it can't be trusted after a change."""
+        cache = DevicesCache(MagicMock(), "entry-1", ["s1"])
+        cache._store.async_load = AsyncMock(  # type: ignore[method-assign]
+            return_value={"devices": [_serialize_device(_make_device("d1"))]}
+        )
+        assert await cache.async_load() is None
+
+    @pytest.mark.asyncio
+    async def test_load_returns_none_on_a_non_dict_payload(self) -> None:
+        cache = DevicesCache(MagicMock(), "entry-1", ["s1"])
+        cache._store.async_load = AsyncMock(return_value=[{}])  # type: ignore[method-assign]
+        assert await cache.async_load() is None
