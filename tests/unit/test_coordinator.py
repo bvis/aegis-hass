@@ -6511,13 +6511,17 @@ class TestKeypadAccessEvent:
         assert "keypad_id" not in data
 
     def test_a_keypad_on_another_hub_is_not_named(self) -> None:
+        # Both hubs are this entry's spaces, so the read is recorded; it just
+        # belongs to the other hub's arm, not this one.
         coordinator, _ = self._setup()
+        coordinator.spaces["s2"] = MagicMock(hub_id="HUB2")
         security = MagicMock()
         coordinator.register_event_entity("s1", security)
         with patch("custom_components.aegis_ajax.coordinator.time.monotonic", return_value=0.0):
             coordinator._on_hts_device_kv("HUB2", "0000AWAY", {0x31: b"\x01"}, from_body=True)
         with patch("custom_components.aegis_ajax.coordinator.time.monotonic", return_value=100.0):
             coordinator._on_hts_device_kv("HUB2", "0000AWAY", {0x31: b"\x02"})
+            assert "0000AWAY" in coordinator._keypad_last_read
             coordinator.fire_push_event("s1", "arm", {})
 
         assert "keypad_id" not in security.handle_event.call_args.args[1]

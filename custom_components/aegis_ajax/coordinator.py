@@ -343,7 +343,9 @@ _HTS_BUTTON_PRESS_KEY = 0x39
 # row that moves on every pass or code it reads. The only trace of a pass that
 # opens a door without arming; for an arm or disarm it moves about a second
 # before the hub's event. One read can move it two or three times over several
-# seconds, so moves closer than the burst window are one read.
+# seconds, so a move within the burst window after the last fired event is the
+# same read. Measured from the last event, not the last move, so a keypad used
+# every few seconds without pause still fires every window.
 # ponytail: two real reads inside the window collapse into one event.
 _HTS_KEYPAD_ACCESS_KEY = 0x31
 _KEYPAD_ACCESS_BURST_S = 10.0
