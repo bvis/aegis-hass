@@ -465,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Acceso",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Pase o código"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {

@@ -465,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Acces",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Card sau cod"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {

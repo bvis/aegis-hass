@@ -465,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Accès",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Badge ou code"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {

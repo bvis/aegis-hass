@@ -28,6 +28,7 @@ class DeviceCapabilities:
     is_valve: bool = False
     is_doorbell: bool = False
     is_button_press: bool = False
+    is_access_reader: bool = False
     has_siren_settings: bool = False
     has_electrical_readings: bool = False
     has_direct_power: bool = False
@@ -60,6 +61,7 @@ class StaticDeviceHandler:
         is_valve: bool = False,
         is_doorbell: bool = False,
         is_button_press: bool = False,
+        is_access_reader: bool = False,
         has_siren_settings: bool = False,
     ) -> None:
         self.device_types = frozenset(device_types)
@@ -72,6 +74,7 @@ class StaticDeviceHandler:
             is_valve=is_valve,
             is_doorbell=is_doorbell,
             is_button_press=is_button_press,
+            is_access_reader=is_access_reader,
             has_siren_settings=has_siren_settings,
         )
 
@@ -397,13 +400,19 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
             "keypad_plus",
             "keypad_plus_g3",
             "keypad_s_plus",
-            "keypad_outdoor",
             "keypad_outdoor_fibra",
-            "keypad_touchscreen",
             "keypad_touchscreen_fibra",
             "keypad_touchscreen_g3",
         ),
         ("tamper",),
+    ),
+    # Keypads whose status row counts passes and codes (#686), seen on a
+    # KeyPad Outdoor and a KeyPad TouchScreen. Not on the older keypads, where
+    # the same sub-key is the keypad's password setting.
+    StaticDeviceHandler(
+        ("keypad_outdoor", "keypad_touchscreen"),
+        ("tamper",),
+        is_access_reader=True,
     ),
     # Hubs
     StaticDeviceHandler(

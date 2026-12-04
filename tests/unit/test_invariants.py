@@ -40,6 +40,7 @@ OFFLINE_AVAILABLE = {
     # as a new ring or press (see `_AlwaysAvailable`).
     "AjaxDoorbellEvent",
     "AjaxButtonPressEvent",
+    "AjaxKeypadAccessEvent",
     # Informational: the installed firmware doesn't go stale while offline.
     "AjaxDeviceFirmwareUpdate",
 }

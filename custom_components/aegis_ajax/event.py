@@ -15,6 +15,7 @@ from custom_components.aegis_ajax.const import (
     DOMAIN,
     DOORBELL_EVENT_TYPE,
     DOORBELL_RING_EVENT_TYPE,
+    KEYPAD_ACCESS_EVENT_TYPE,
     MANUFACTURER,
 )
 from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
@@ -63,13 +64,20 @@ async def async_setup_entry(
         for device_id, device in coordinator.devices.items()
         if capabilities_for(device).is_button_press
     ]
-    async_add_entities([*entities, *doorbell_entities, *button_entities])
+    keypad_entities = [
+        AjaxKeypadAccessEvent(coordinator=coordinator, device_id=device_id)
+        for device_id, device in coordinator.devices.items()
+        if capabilities_for(device).is_access_reader
+    ]
+    async_add_entities([*entities, *doorbell_entities, *button_entities, *keypad_entities])
     for entity in entities:
         coordinator.register_event_entity(entity._space_id, entity)
     for doorbell in doorbell_entities:
         coordinator.register_device_event_entity(doorbell._device_id, doorbell)
     for button in button_entities:
         coordinator.register_button_event_entity(button._device_id, button)
+    for keypad in keypad_entities:
+        coordinator.register_keypad_event_entity(keypad._device_id, keypad)
 
 
 class AjaxSecurityEvent(_AlwaysAvailable, CoordinatorEntity[AjaxCobrandedCoordinator], EventEntity):
@@ -240,6 +248,51 @@ class AjaxButtonPressEvent(
     def handle_event(self, event_type: str, data: dict[str, Any]) -> None:
         """Called by the coordinator when this Button's press epoch advances."""
         if event_type != BUTTON_PRESS_EVENT_TYPE:
+            return
+        self._trigger_event(event_type, data)
+        self.async_write_ha_state()
+
+
+class AjaxKeypadAccessEvent(
+    _AlwaysAvailable, CoordinatorEntity[AjaxCobrandedCoordinator], EventEntity
+):
+    """Per-keypad event for a pass or code read at a KeyPad Outdoor/TouchScreen (#686).
+
+    Fires on every read, also one that only opens a door and changes nothing on
+    the alarm, for which the hub sends no push at all. Which keypad armed or
+    disarmed is on the security event itself (`keypad_name`).
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "keypad_access"
+    _attr_event_types = [KEYPAD_ACCESS_EVENT_TYPE]
+
+    def __init__(self, coordinator: AjaxCobrandedCoordinator, device_id: str) -> None:
+        super().__init__(coordinator)
+        self._device_id = device_id
+        self._attr_unique_id = f"aegis_ajax_{device_id}_keypad_access_event"
+        device = coordinator.devices.get(device_id)
+        if device is not None:
+            self._attr_device_info = build_device_info(
+                device, coordinator.rooms, via_device_id=coordinator.hub_registry_id(device.hub_id)
+            )
+        else:
+            self._attr_device_info = DeviceInfo(
+                identifiers={(DOMAIN, device_id)}, manufacturer=MANUFACTURER
+            )
+
+    @property
+    def event_types(self) -> list[str]:
+        return self._attr_event_types
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unregister from the coordinator when removed."""
+        self.coordinator._keypad_event_entities.pop(self._device_id, None)
+        await super().async_will_remove_from_hass()
+
+    def handle_event(self, event_type: str, data: dict[str, Any]) -> None:
+        """Called by the coordinator when the keypad's read counter moves."""
+        if event_type != KEYPAD_ACCESS_EVENT_TYPE:
             return
         self._trigger_event(event_type, data)
         self.async_write_ha_state()

@@ -63,6 +63,7 @@ from custom_components.aegis_ajax.const import (
     DOMAIN,
     HUB_DEVICE_TEMP_REFRESH_INTERVAL,
     HUB_DEVICE_TEMPERATURE_DEVICE_TYPES,
+    KEYPAD_ACCESS_EVENT_TYPE,
     LIGHT_SWITCH_BUTTON_LOCK_DEVICE_TYPES,
     LIGHT_SWITCH_BUTTONS_LOCKED_BIT,
     LIGHT_SWITCH_LEGACY_LOCK_KEY,
@@ -337,6 +338,18 @@ _HTS_BUTTON_ACTIVITY_CANDIDATE_KEYS: tuple[int, ...] = (0x39, 0x40)
 # advances in lockstep across sirens on the same hub, so it tracks something
 # hub-wide and is not this device's activity.
 _HTS_BUTTON_PRESS_KEY = 0x39
+
+# KeyPad Outdoor / TouchScreen (#686): a 1-byte counter on the keypad's status
+# row that moves on every pass or code it reads. The only trace of a pass that
+# opens a door without arming; for an arm or disarm it moves about a second
+# before the hub's event. One read can move it two or three times over several
+# seconds, so moves closer than the burst window are one read.
+# ponytail: two real reads inside the window collapse into one event.
+_HTS_KEYPAD_ACCESS_KEY = 0x31
+_KEYPAD_ACCESS_BURST_S = 10.0
+# How long after a keypad read an arm/disarm event is credited to that keypad.
+_KEYPAD_ATTRIBUTION_S = 5.0
+_KEYPAD_ATTRIBUTED_EVENT_TYPES = SECURITY_STATE_EVENT_TYPES | {"arm_failed"}
 
 # How many distinct keyfob-shaped rows the coordinator will remember as
 # unrecognised (#504). A hub has a handful of keyfobs; the cap exists so a hub
@@ -736,6 +749,12 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # platform. Kept apart from `_device_event_entities` (doorbells) so the
         # two dispatch paths can never collide on a shared device id.
         self._button_event_entities: dict[str, Any] = {}
+        # KeyPad access counter (#686): last value, when it last moved and
+        # when it last fired, per keypad, plus the per-keypad event entities.
+        self._keypad_access_counters: dict[str, int] = {}
+        self._keypad_last_read: dict[str, float] = {}
+        self._keypad_last_fired: dict[str, float] = {}
+        self._keypad_event_entities: dict[str, Any] = {}
         # Devices whose row has been seen in at least one body snapshot. Needed
         # to tell a delta-only key apart from a key we simply haven't baselined
         # yet: once a device's body row has arrived without a given key, that
@@ -2271,6 +2290,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._log_hts_button_activity_candidates(device_id_hex, device, kv, from_body=from_body)
         # Button control-mode press (#348) — fires the per-device event entity.
         self._maybe_fire_button_press(device_id_hex, device, kv)
+        # KeyPad pass or code (#686) — fires the per-keypad event entity.
+        self._maybe_fire_keypad_access(device_id_hex, device, kv, from_body=from_body)
         # Internal temperature via HTS 0x02 (#229), for device families with no
         # gRPC temperature source (Curtain Outdoor Plus/Base). Additive: only
         # fills when the device doesn't already carry a temperature, so devices
@@ -2657,6 +2678,52 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def register_button_event_entity(self, device_id: str, entity: object) -> None:
         """Register a per-device Button press event entity (#348)."""
         self._button_event_entities[device_id] = entity
+
+    def _maybe_fire_keypad_access(
+        self, device_id_hex: str, device: Device, kv: dict[int, bytes], *, from_body: bool
+    ) -> None:
+        """Fire the keypad's access event when its read counter moves (#686).
+
+        Only live deltas fire: the body snapshot sets the baseline at connect
+        and re-reports it every minute. Any change counts, the counter wraps.
+        """
+        if not capabilities_for(device).is_access_reader:
+            return
+        raw = kv.get(_HTS_KEYPAD_ACCESS_KEY)
+        if raw is None or len(raw) != 1:
+            return
+        previous = self._keypad_access_counters.get(device_id_hex)
+        self._keypad_access_counters[device_id_hex] = raw[0]
+        if from_body or previous is None or previous == raw[0]:
+            return
+        now = time.monotonic()
+        self._keypad_last_read[device_id_hex] = now
+        last_fired = self._keypad_last_fired.get(device_id_hex)
+        if last_fired is not None and now - last_fired < _KEYPAD_ACCESS_BURST_S:
+            return
+        self._keypad_last_fired[device_id_hex] = now
+        _LOGGER.debug(
+            "Keypad %s read a pass or code (0x31 %s -> %s)", device_id_hex, previous, raw[0]
+        )
+        entity = self._keypad_event_entities.get(device_id_hex)
+        if entity is not None:
+            entity.handle_event(KEYPAD_ACCESS_EVENT_TYPE, {"device_id": device_id_hex})
+
+    def _recent_keypad(self, hub_id: str) -> Device | None:
+        """The keypad of this hub that read a pass or code just now, if any (#686)."""
+        now = time.monotonic()
+        recent = [
+            (read_at, device_id)
+            for device_id, read_at in self._keypad_last_read.items()
+            if now - read_at <= _KEYPAD_ATTRIBUTION_S
+            and (device := self.devices.get(device_id)) is not None
+            and device.hub_id == hub_id
+        ]
+        return self.devices[max(recent)[1]] if recent else None
+
+    def register_keypad_event_entity(self, device_id: str, entity: object) -> None:
+        """Register a per-keypad access event entity (#686)."""
+        self._keypad_event_entities[device_id] = entity
 
     def _maybe_apply_hts_device_tamper(
         self, device_id_hex: str, device: Device, kv: dict[int, bytes]
@@ -4181,6 +4248,11 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # One context for the event and for the panel change it explains, so
         # the panel's activity names this event as its cause (#659).
         context = Context()
+        if event_type in _KEYPAD_ATTRIBUTED_EVENT_TYPES:
+            space = self.spaces.get(space_id)
+            keypad = self._recent_keypad(space.hub_id) if space is not None else None
+            if keypad is not None:
+                data = {**data, "keypad_id": keypad.id, "keypad_name": keypad.name}
         is_arm_or_disarm = event_type in SECURITY_STATE_EVENT_TYPES
         if is_arm_or_disarm:
             name = data.get("device_name")

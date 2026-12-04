@@ -465,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Adgang",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Brik eller kode"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {

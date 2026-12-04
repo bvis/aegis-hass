@@ -6366,3 +6366,158 @@ class TestSpawnTiesTasksToTheEntry:
             coordinator.hass, coro, "aegis_ajax test"
         )
         coordinator.hass.async_create_task.assert_not_called()
+
+
+class TestKeypadAccessEvent:
+    """#686: a pass or code at a KeyPad Outdoor / TouchScreen.
+
+    Values from @Sven2410's capture on 1.35.0-beta.10: every tag read ticks the
+    keypad's 1-byte `0x31` on the status stream, about a second before the
+    hub's arm/disarm event. A read at the Outdoor that opens the door without
+    arming sends nothing else at all: no push, no event.
+    """
+
+    OUTDOOR = "314F9F2A"
+    TOUCHSCREEN = "31B09808"
+
+    def _setup(self) -> tuple[AjaxCobrandedCoordinator, dict[str, MagicMock]]:  # noqa: F821
+        coordinator = _make_coordinator()
+        coordinator.spaces = {"s1": MagicMock(hub_id="HUB1")}
+        coordinator.async_update_listeners = MagicMock()
+        entities: dict[str, MagicMock] = {}
+        for device_id, device_type, name, hub_id in (
+            (self.OUTDOOR, "keypad_outdoor", "Front door", "HUB1"),
+            (self.TOUCHSCREEN, "keypad_touchscreen", "Hall", "HUB1"),
+            ("0000PLUS", "keypad_plus", "Garage", "HUB1"),
+            ("0000AWAY", "keypad_outdoor", "Other site", "HUB2"),
+        ):
+            coordinator.devices[device_id] = Device(
+                id=device_id,
+                hub_id=hub_id,
+                name=name,
+                device_type=device_type,
+                room_id=None,
+                group_id=None,
+                state=DeviceState.ONLINE,
+                malfunctions=0,
+                bypassed=False,
+                statuses={},
+                battery=None,
+            )
+            entities[device_id] = MagicMock()
+            coordinator.register_keypad_event_entity(device_id, entities[device_id])
+        return coordinator, entities
+
+    @staticmethod
+    def _tick(
+        coordinator: AjaxCobrandedCoordinator,  # noqa: F821
+        device_id: str,
+        value: int,
+        at: float,
+        *,
+        body: bool = False,
+    ) -> None:
+        with patch("custom_components.aegis_ajax.coordinator.time.monotonic", return_value=at):
+            coordinator._on_hts_device_kv("HUB1", device_id, {0x31: bytes([value])}, from_body=body)
+
+    def test_a_read_at_the_outdoor_fires_access(self) -> None:
+        coordinator, entities = self._setup()
+        self._tick(coordinator, self.OUTDOOR, 0x37, 0.0, body=True)
+        self._tick(coordinator, self.OUTDOOR, 0x38, 100.0)
+
+        entities[self.OUTDOOR].handle_event.assert_called_once_with(
+            "access", {"device_id": self.OUTDOOR}
+        )
+
+    def test_the_snapshot_never_fires(self) -> None:
+        # The body re-reports the counter at connect and every minute.
+        coordinator, entities = self._setup()
+        self._tick(coordinator, self.OUTDOOR, 0x37, 0.0, body=True)
+        self._tick(coordinator, self.OUTDOOR, 0x38, 60.0, body=True)
+
+        entities[self.OUTDOOR].handle_event.assert_not_called()
+
+    def test_a_first_sighting_does_not_fire(self) -> None:
+        coordinator, entities = self._setup()
+        self._tick(coordinator, self.OUTDOOR, 0x38, 0.0)
+
+        entities[self.OUTDOOR].handle_event.assert_not_called()
+
+    def test_one_read_at_the_touchscreen_fires_once(self) -> None:
+        # One tag read moved 0x31 three times over seven seconds (41→42→44→45).
+        coordinator, entities = self._setup()
+        self._tick(coordinator, self.TOUCHSCREEN, 0x41, 0.0, body=True)
+        self._tick(coordinator, self.TOUCHSCREEN, 0x42, 100.0)
+        self._tick(coordinator, self.TOUCHSCREEN, 0x44, 101.0)
+        self._tick(coordinator, self.TOUCHSCREEN, 0x45, 107.0)
+
+        entities[self.TOUCHSCREEN].handle_event.assert_called_once()
+
+    def test_reads_further_apart_each_fire(self) -> None:
+        coordinator, entities = self._setup()
+        self._tick(coordinator, self.OUTDOOR, 0x37, 0.0, body=True)
+        self._tick(coordinator, self.OUTDOOR, 0x38, 100.0)
+        self._tick(coordinator, self.OUTDOOR, 0x39, 175.0)
+
+        assert entities[self.OUTDOOR].handle_event.call_count == 2
+
+    def test_the_counter_wrapping_still_fires(self) -> None:
+        coordinator, entities = self._setup()
+        self._tick(coordinator, self.OUTDOOR, 0xFF, 0.0, body=True)
+        self._tick(coordinator, self.OUTDOOR, 0x00, 100.0)
+
+        entities[self.OUTDOOR].handle_event.assert_called_once()
+
+    def test_older_keypads_are_left_alone(self) -> None:
+        # On KeyPad / KeyPad Plus / Combi, 0x31 is the keypad's password setting.
+        coordinator, entities = self._setup()
+        self._tick(coordinator, "0000PLUS", 0x01, 0.0, body=True)
+        self._tick(coordinator, "0000PLUS", 0x02, 100.0)
+
+        entities["0000PLUS"].handle_event.assert_not_called()
+
+    def _arm_after_tick(self, event_type: str, keypad: str, delay: float) -> dict:
+        coordinator, _ = self._setup()
+        security = MagicMock()
+        coordinator.register_event_entity("s1", security)
+        self._tick(coordinator, keypad, 0x48, 0.0, body=True)
+        self._tick(coordinator, keypad, 0x49, 100.0)
+        with patch(
+            "custom_components.aegis_ajax.coordinator.time.monotonic", return_value=100.0 + delay
+        ):
+            coordinator.fire_push_event("s1", event_type, {"device_name": "Tag"})
+        return security.handle_event.call_args.args[1]
+
+    def test_an_arm_names_the_keypad_that_read_the_pass(self) -> None:
+        data = self._arm_after_tick("arm", self.TOUCHSCREEN, 0.3)
+
+        assert data["keypad_id"] == self.TOUCHSCREEN
+        assert data["keypad_name"] == "Hall"
+        assert data["device_name"] == "Tag"
+
+    def test_a_refused_arm_names_the_keypad_too(self) -> None:
+        data = self._arm_after_tick("arm_failed", self.TOUCHSCREEN, 1.5)
+
+        assert data["keypad_name"] == "Hall"
+
+    def test_an_arm_long_after_the_read_names_no_keypad(self) -> None:
+        data = self._arm_after_tick("arm", self.TOUCHSCREEN, 30.0)
+
+        assert "keypad_id" not in data
+
+    def test_other_events_name_no_keypad(self) -> None:
+        data = self._arm_after_tick("alarm", self.TOUCHSCREEN, 0.3)
+
+        assert "keypad_id" not in data
+
+    def test_a_keypad_on_another_hub_is_not_named(self) -> None:
+        coordinator, _ = self._setup()
+        security = MagicMock()
+        coordinator.register_event_entity("s1", security)
+        with patch("custom_components.aegis_ajax.coordinator.time.monotonic", return_value=0.0):
+            coordinator._on_hts_device_kv("HUB2", "0000AWAY", {0x31: b"\x01"}, from_body=True)
+        with patch("custom_components.aegis_ajax.coordinator.time.monotonic", return_value=100.0):
+            coordinator._on_hts_device_kv("HUB2", "0000AWAY", {0x31: b"\x02"})
+            coordinator.fire_push_event("s1", "arm", {})
+
+        assert "keypad_id" not in security.handle_event.call_args.args[1]

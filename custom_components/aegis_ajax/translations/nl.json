@@ -465,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Toegang",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Pas of code"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
