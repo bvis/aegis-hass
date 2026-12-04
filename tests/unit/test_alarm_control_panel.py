@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace as dc_replace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -921,6 +922,13 @@ class TestGroupMembershipAttributes:
 
         assert attrs["member_device_ids"] == ["d1", "d3"]
         assert attrs["member_device_names"] == ["Front Door", "Hall Motion"]
+
+    def test_same_group_id_on_another_hub_is_not_listed(self) -> None:
+        """Every hub numbers its groups from 00000001 (#724)."""
+        other_hub = dc_replace(self._device("d2", "Warehouse Cam", "g1"), hub_id="h2")
+        panel = self._panel({"d1": self._device("d1", "Front Door", "g1"), "d2": other_hub})
+
+        assert panel.extra_state_attributes["member_device_ids"] == ["d1"]
 
     def test_members_are_sorted_by_name(self) -> None:
         """Attribute order is user-visible, so it must not follow dict order."""

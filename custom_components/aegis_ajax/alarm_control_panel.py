@@ -618,7 +618,12 @@ class AjaxGroupAlarmControlPanel(_AjaxAlarmPanelBase):
         if space is None or group is None:
             return {}
         members = sorted(
-            (d for d in self.coordinator.devices.values() if d.group_id == group.id),
+            # Group ids repeat across hubs too (#724).
+            (
+                d
+                for d in self.coordinator.devices.values()
+                if d.group_id == group.id and d.hub_id == space.hub_id
+            ),
             key=lambda d: d.name,
         )
         return {

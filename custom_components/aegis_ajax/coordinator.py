@@ -563,7 +563,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._media_api = MediaApi(client)
         self.spaces: dict[str, Space] = {}
         self.devices: dict[str, Device] = {}
-        self.rooms: dict[str, Room] = {}
+        # Keyed by (hub_id, room_id): every hub numbers its rooms from 00000001 (#724).
+        self.rooms: dict[tuple[str, str], Room] = {}
         self.sim_info: dict[str, SimCardInfo] = {}
         # Hubs whose SIM read has already failed once. Only used to keep the
         # warning to one line per hub (#379); cleared on a later success.
@@ -1639,7 +1640,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # so a transient error can't pin the integration into snapshotting on
         # every poll — the 300s poll and hourly gate remain the backstops.
         self._force_snapshot_refresh = False
-        refreshed_rooms: dict[str, Room] = {}
+        refreshed_rooms: dict[tuple[str, str], Room] = {}
         failed = False
         for space_id in self.spaces:
             try:
@@ -1649,12 +1650,13 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 failed = True
                 # This space keeps the rooms it had; the others still update.
                 refreshed_rooms.update(
-                    {rid: r for rid, r in self.rooms.items() if r.space_id == space_id}
+                    {key: r for key, r in self.rooms.items() if r.space_id == space_id}
                 )
                 continue
-            for room in snapshot.rooms:
-                refreshed_rooms[room.id] = room
             current_space = self.spaces.get(space_id)
+            hub_id = current_space.hub_id if current_space is not None else space_id
+            for room in snapshot.rooms:
+                refreshed_rooms[(hub_id, room.id)] = room
             if current_space is not None:
                 self.spaces[space_id] = dc_replace(
                     current_space,
