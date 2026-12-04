@@ -1135,6 +1135,42 @@ class TestHandleUpdate:
         client._on_state_update.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_schedule_hub_refresh_respects_allowed_hub_ids(self) -> None:
+        """#721: reactive hub refresh must skip hubs outside selected spaces."""
+        client = _make_client(allowed_hub_ids={"11111111"})
+        client._hubs = [MagicMock(hub_id="12345678")]
+        client.request_hub_data = AsyncMock()
+
+        client._schedule_hub_refresh("12345678", "untrusted delta")
+        await asyncio.sleep(0)
+
+        client.request_hub_data.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_schedule_hub_refresh_when_allowed_hub_ids_is_none(self) -> None:
+        """Default (no allowed_hub_ids) preserves prior behaviour: refresh any hub."""
+        client = _make_client()
+        client._hubs = [MagicMock(hub_id="12345678")]
+        client.request_hub_data = AsyncMock()
+
+        client._schedule_hub_refresh("12345678", "untrusted delta")
+        await asyncio.sleep(0)
+
+        client.request_hub_data.assert_awaited_once_with("12345678")
+
+    @pytest.mark.asyncio
+    async def test_schedule_hub_refresh_for_allowed_hub(self) -> None:
+        """#721: reactive hub refresh proceeds for hubs in selected spaces."""
+        client = _make_client(allowed_hub_ids={"12345678"})
+        client._hubs = [MagicMock(hub_id="12345678")]
+        client.request_hub_data = AsyncMock()
+
+        client._schedule_hub_refresh("12345678", "untrusted delta")
+        await asyncio.sleep(0)
+
+        client.request_hub_data.assert_awaited_once_with("12345678")
+
+    @pytest.mark.asyncio
     async def test_listen_keeps_connection_open_on_idle_read_timeout(self) -> None:
         client = _make_client()
         client._connected = True

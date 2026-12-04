@@ -2151,6 +2151,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 user_hex_id=session.user_hex_id or "",
                 device_id=session.device_id,
                 app_label=session.app_label,
+                allowed_hub_ids={s.hub_id for s in self.spaces.values() if s.hub_id},
             )
         except Exception as exc:
             _LOGGER.warning(
