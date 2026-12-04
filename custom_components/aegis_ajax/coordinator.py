@@ -1657,9 +1657,10 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hub_id = current_space.hub_id if current_space is not None else space_id
             for room in snapshot.rooms:
                 refreshed_rooms[(hub_id, room.id)] = room
-                if len(self.spaces) == 1:
+                if self._space_ids is not None and len(self._space_ids) == 1:
                     # Video Edge devices have no hub of their own (#489); with one
-                    # space a room id is unambiguous, so they look it up here.
+                    # configured space a room id is unambiguous, so they look it up
+                    # here. Not `self.spaces`: it can miss a configured space.
                     refreshed_rooms[("", room.id)] = room
             if current_space is not None:
                 self.spaces[space_id] = dc_replace(

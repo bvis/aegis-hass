@@ -287,6 +287,23 @@ async def test_rooms_with_the_same_id_on_two_hubs_are_both_kept() -> None:
     assert ("", "00000001") not in coordinator.rooms
 
 
+@pytest.mark.asyncio
+async def test_no_hubless_room_when_a_configured_space_is_missing() -> None:
+    """Two spaces configured, one returned: the room id is still ambiguous (#724)."""
+    from custom_components.aegis_ajax.api.models import Room
+
+    coordinator = _make_coordinator(space_ids=["s1", "s2"])
+    coordinator.spaces = {"s1": _make_space("s1")}
+    coordinator._spaces_api = MagicMock()
+    coordinator._spaces_api.get_space_snapshot = AsyncMock(
+        return_value=SpaceSnapshot(rooms=(Room(id="r1", name="Kitchen", space_id="s1"),))
+    )
+
+    await coordinator._maybe_refresh_rooms(10_000.0)
+
+    assert set(coordinator.rooms) == {("hub-1", "r1")}
+
+
 _CENTRAL_ONE = MonitoringCompany(
     name="Central One", status=MonitoringCompanyStatus.APPROVED, hex_id="0000016A"
 )
