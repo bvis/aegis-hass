@@ -209,7 +209,7 @@ class TestAjaxSensor:
         )
         coordinator = MagicMock()
         coordinator.devices = {"dev-r": device}
-        coordinator.rooms = {"room-9": Room(id="room-9", name="Hallway", space_id="s1")}
+        coordinator.rooms = {("hub-1", "room-9"): Room(id="room-9", name="Hallway", space_id="s1")}
         sensor = AjaxSensor(coordinator=coordinator, device_id="dev-r", sensor_key="battery_level")
         assert sensor._attr_device_info is not None
         assert sensor._attr_device_info.get("suggested_area") == "Hallway"

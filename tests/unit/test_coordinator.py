@@ -209,7 +209,9 @@ class TestRoomsRefresh:
 
         await coordinator._async_update_data()
 
-        assert coordinator.rooms == {"r1": Room(id="r1", name="Kitchen", space_id="s1")}
+        kitchen = Room(id="r1", name="Kitchen", space_id="s1")
+        # One space: also the hub-less entry Video Edge devices look up (#489)
+        assert coordinator.rooms == {("hub-1", "r1"): kitchen, ("", "r1"): kitchen}
 
     @pytest.mark.asyncio
     async def test_rooms_failure_swallowed(self) -> None:
@@ -236,10 +238,13 @@ async def test_failed_snapshot_of_one_space_keeps_its_rooms_and_updates_the_othe
     from custom_components.aegis_ajax.api.models import Room
 
     coordinator = _make_coordinator(space_ids=["s1", "s2"])
-    coordinator.spaces = {"s1": _make_space("s1"), "s2": _make_space("s2")}
+    coordinator.spaces = {
+        "s1": _make_space("s1"),
+        "s2": replace(_make_space("s2"), hub_id="hub-2"),
+    }
     coordinator.rooms = {
-        "a-old": Room(id="a-old", name="Old", space_id="s1"),
-        "b1": Room(id="b1", name="Hall", space_id="s2"),
+        ("hub-1", "a-old"): Room(id="a-old", name="Old", space_id="s1"),
+        ("hub-2", "b1"): Room(id="b1", name="Hall", space_id="s2"),
     }
 
     async def snapshot(space_id: str) -> SpaceSnapshot:
@@ -252,8 +257,51 @@ async def test_failed_snapshot_of_one_space_keeps_its_rooms_and_updates_the_othe
 
     await coordinator._maybe_refresh_rooms(10_000.0)
 
-    assert set(coordinator.rooms) == {"a-new", "b1"}
+    assert set(coordinator.rooms) == {("hub-1", "a-new"), ("hub-2", "b1")}
     assert coordinator._rooms_last_fetch == 10_000.0 - 3000.0
+
+
+@pytest.mark.asyncio
+async def test_rooms_with_the_same_id_on_two_hubs_are_both_kept() -> None:
+    """Every hub numbers its rooms from 00000001 (#724)."""
+    from custom_components.aegis_ajax.api.models import Room
+
+    coordinator = _make_coordinator(space_ids=["s1", "s2"])
+    coordinator.spaces = {
+        "s1": _make_space("s1"),
+        "s2": replace(_make_space("s2"), hub_id="hub-2"),
+    }
+
+    async def snapshot(space_id: str) -> SpaceSnapshot:
+        name = "Bedroom" if space_id == "s1" else "Warehouse"
+        return SpaceSnapshot(rooms=(Room(id="00000001", name=name, space_id=space_id),))
+
+    coordinator._spaces_api = MagicMock()
+    coordinator._spaces_api.get_space_snapshot = snapshot
+
+    await coordinator._maybe_refresh_rooms(10_000.0)
+
+    assert coordinator.rooms[("hub-1", "00000001")].name == "Bedroom"
+    assert coordinator.rooms[("hub-2", "00000001")].name == "Warehouse"
+    # Two spaces: no hub-less entry, a room id alone is ambiguous
+    assert ("", "00000001") not in coordinator.rooms
+
+
+@pytest.mark.asyncio
+async def test_no_hubless_room_when_a_configured_space_is_missing() -> None:
+    """Two spaces configured, one returned: the room id is still ambiguous (#724)."""
+    from custom_components.aegis_ajax.api.models import Room
+
+    coordinator = _make_coordinator(space_ids=["s1", "s2"])
+    coordinator.spaces = {"s1": _make_space("s1")}
+    coordinator._spaces_api = MagicMock()
+    coordinator._spaces_api.get_space_snapshot = AsyncMock(
+        return_value=SpaceSnapshot(rooms=(Room(id="r1", name="Kitchen", space_id="s1"),))
+    )
+
+    await coordinator._maybe_refresh_rooms(10_000.0)
+
+    assert set(coordinator.rooms) == {("hub-1", "r1")}
 
 
 _CENTRAL_ONE = MonitoringCompany(
@@ -2563,20 +2611,18 @@ class TestApplyPushSecurityState:
         assert coordinator.spaces["s1"].night_mode_enabled is True
 
     def test_disarm_push_clears_night_mode_enabled(self) -> None:
-        from dataclasses import replace as dc_replace
 
         coordinator = self._make_coordinator_with_space(SecurityState.NIGHT_MODE)
-        coordinator.spaces["s1"] = dc_replace(coordinator.spaces["s1"], night_mode_enabled=True)
+        coordinator.spaces["s1"] = replace(coordinator.spaces["s1"], night_mode_enabled=True)
 
         coordinator.apply_push_security_state("s1", SecurityState.DISARMED)
 
         assert coordinator.spaces["s1"].night_mode_enabled is False
 
     def test_full_arm_push_clears_night_mode_enabled(self) -> None:
-        from dataclasses import replace as dc_replace
 
         coordinator = self._make_coordinator_with_space(SecurityState.NIGHT_MODE)
-        coordinator.spaces["s1"] = dc_replace(coordinator.spaces["s1"], night_mode_enabled=True)
+        coordinator.spaces["s1"] = replace(coordinator.spaces["s1"], night_mode_enabled=True)
 
         coordinator.apply_push_security_state("s1", SecurityState.ARMED)
 
@@ -2585,10 +2631,9 @@ class TestApplyPushSecurityState:
     def test_partial_push_keeps_night_mode_enabled(self) -> None:
         # PARTIALLY_ARMED is ambiguous (night mode vs subset of groups armed),
         # so it must not clobber a known night-mode flag.
-        from dataclasses import replace as dc_replace
 
         coordinator = self._make_coordinator_with_space(SecurityState.NIGHT_MODE)
-        coordinator.spaces["s1"] = dc_replace(coordinator.spaces["s1"], night_mode_enabled=True)
+        coordinator.spaces["s1"] = replace(coordinator.spaces["s1"], night_mode_enabled=True)
 
         coordinator.apply_push_security_state("s1", SecurityState.PARTIALLY_ARMED)
 

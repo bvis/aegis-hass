@@ -89,7 +89,7 @@ _MODEL_OVERRIDES: dict[str, str] = {
 
 def build_device_info(
     device: Device,
-    rooms: Mapping[str, Room] | None = None,
+    rooms: Mapping[tuple[str, str], Room] | None = None,
     *,
     firmware_version: str | None = None,
     via_device_id: str | None = None,
@@ -120,12 +120,24 @@ def build_device_info(
     if not is_hub and device.hub_id != device.id:
         info.update(cast("DeviceInfo", via_device_fields(device.hub_id, via_device_id)))
     if rooms and device.room_id:
-        room = rooms.get(device.room_id) if isinstance(rooms, dict) else None
+        room = _room_of(device, rooms) if isinstance(rooms, dict) else None
         if room is not None:
             info["suggested_area"] = room.name
     if firmware_version:
         info["sw_version"] = firmware_version
     return info
+
+
+def _room_of(device: Device, rooms: Mapping[tuple[str, str], Room]) -> Room | None:
+    """The device's room. Room ids repeat across hubs, so the hub is part of the key (#724).
+
+    Video Edge boxes and channels use their own id as ``hub_id`` (#489), so they
+    use the hub-less entry the coordinator only keeps when the entry has one space.
+    """
+    room_id = device.room_id or ""
+    if device.hub_id == device.id:
+        return rooms.get(("", room_id))
+    return rooms.get((device.hub_id, room_id))
 
 
 async def async_send_device_command(

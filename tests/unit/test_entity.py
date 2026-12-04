@@ -116,19 +116,41 @@ class TestBuildDeviceInfo:
             assert "via_device_id" not in info
 
     def test_suggested_area_set_from_room(self) -> None:
-        rooms = {"r1": Room(id="r1", name="Kitchen", space_id="s1")}
+        rooms = {("HUB001", "r1"): Room(id="r1", name="Kitchen", space_id="s1")}
         info = build_device_info(_make_device(room_id="r1"), rooms)
         assert info["suggested_area"] == "Kitchen"
 
     def test_no_suggested_area_when_room_id_missing(self) -> None:
-        rooms = {"r1": Room(id="r1", name="Kitchen", space_id="s1")}
+        rooms = {("HUB001", "r1"): Room(id="r1", name="Kitchen", space_id="s1")}
         info = build_device_info(_make_device(room_id=None), rooms)
         assert "suggested_area" not in info
 
     def test_no_suggested_area_when_room_not_in_map(self) -> None:
-        rooms = {"r1": Room(id="r1", name="Kitchen", space_id="s1")}
+        rooms = {("HUB001", "r1"): Room(id="r1", name="Kitchen", space_id="s1")}
         info = build_device_info(_make_device(room_id="r2"), rooms)
         assert "suggested_area" not in info
+
+    def test_room_with_the_same_id_on_another_hub_is_not_used(self) -> None:
+        """Every hub numbers its rooms from 00000001 (#724)."""
+        rooms = {
+            ("HUB001", "00000001"): Room(id="00000001", name="Bedroom", space_id="s1"),
+            ("HUB002", "00000001"): Room(id="00000001", name="Warehouse", space_id="s2"),
+        }
+        info = build_device_info(_make_device(room_id="00000001", hub_id="HUB002"), rooms)
+        assert info["suggested_area"] == "Warehouse"
+
+    def test_video_edge_uses_the_hubless_room_entry(self) -> None:
+        """Video Edge devices use their own id as hub_id (#489)."""
+        kitchen = Room(id="r1", name="Kitchen", space_id="s1")
+        rooms = {("HUB001", "r1"): kitchen, ("", "r1"): kitchen}
+        edge = _make_device(device_id="VE1", hub_id="VE1", room_id="r1")
+        assert build_device_info(edge, rooms)["suggested_area"] == "Kitchen"
+
+    def test_video_edge_gets_no_area_without_the_hubless_entry(self) -> None:
+        """With several spaces a room id alone doesn't say which space it is in."""
+        rooms = {("HUB001", "r1"): Room(id="r1", name="Kitchen", space_id="s1")}
+        edge = _make_device(device_id="VE1", hub_id="VE1", room_id="r1")
+        assert "suggested_area" not in build_device_info(edge, rooms)
 
     def test_no_suggested_area_when_rooms_omitted(self) -> None:
         info = build_device_info(_make_device(room_id="r1"))
