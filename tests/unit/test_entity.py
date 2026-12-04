@@ -139,17 +139,16 @@ class TestBuildDeviceInfo:
         info = build_device_info(_make_device(room_id="00000001", hub_id="HUB002"), rooms)
         assert info["suggested_area"] == "Warehouse"
 
-    def test_video_edge_uses_the_room_id_when_only_one_hub_has_it(self) -> None:
+    def test_video_edge_uses_the_hubless_room_entry(self) -> None:
         """Video Edge devices use their own id as hub_id (#489)."""
-        rooms = {("HUB001", "r1"): Room(id="r1", name="Kitchen", space_id="s1")}
+        kitchen = Room(id="r1", name="Kitchen", space_id="s1")
+        rooms = {("HUB001", "r1"): kitchen, ("", "r1"): kitchen}
         edge = _make_device(device_id="VE1", hub_id="VE1", room_id="r1")
         assert build_device_info(edge, rooms)["suggested_area"] == "Kitchen"
 
-    def test_video_edge_gets_no_area_when_the_room_id_is_ambiguous(self) -> None:
-        rooms = {
-            ("HUB001", "r1"): Room(id="r1", name="Kitchen", space_id="s1"),
-            ("HUB002", "r1"): Room(id="r1", name="Warehouse", space_id="s2"),
-        }
+    def test_video_edge_gets_no_area_without_the_hubless_entry(self) -> None:
+        """With several spaces a room id alone doesn't say which space it is in."""
+        rooms = {("HUB001", "r1"): Room(id="r1", name="Kitchen", space_id="s1")}
         edge = _make_device(device_id="VE1", hub_id="VE1", room_id="r1")
         assert "suggested_area" not in build_device_info(edge, rooms)
 

@@ -131,14 +131,13 @@ def build_device_info(
 def _room_of(device: Device, rooms: Mapping[tuple[str, str], Room]) -> Room | None:
     """The device's room. Room ids repeat across hubs, so the hub is part of the key (#724).
 
-    Video Edge boxes and channels use their own id as ``hub_id`` (#489): for them
-    the room id alone is used, but only when no other hub has a room with that id.
+    Video Edge boxes and channels use their own id as ``hub_id`` (#489), so they
+    use the hub-less entry the coordinator only keeps when the entry has one space.
     """
-    room = rooms.get((device.hub_id, device.room_id or ""))
-    if room is not None or device.hub_id != device.id:
-        return room
-    same_id = [r for (_, room_id), r in rooms.items() if room_id == device.room_id]
-    return same_id[0] if len(same_id) == 1 else None
+    room_id = device.room_id or ""
+    if device.hub_id == device.id:
+        return rooms.get(("", room_id))
+    return rooms.get((device.hub_id, room_id))
 
 
 async def async_send_device_command(

@@ -209,7 +209,9 @@ class TestRoomsRefresh:
 
         await coordinator._async_update_data()
 
-        assert coordinator.rooms == {("hub-1", "r1"): Room(id="r1", name="Kitchen", space_id="s1")}
+        kitchen = Room(id="r1", name="Kitchen", space_id="s1")
+        # One space: also the hub-less entry Video Edge devices look up (#489)
+        assert coordinator.rooms == {("hub-1", "r1"): kitchen, ("", "r1"): kitchen}
 
     @pytest.mark.asyncio
     async def test_rooms_failure_swallowed(self) -> None:
@@ -281,6 +283,8 @@ async def test_rooms_with_the_same_id_on_two_hubs_are_both_kept() -> None:
 
     assert coordinator.rooms[("hub-1", "00000001")].name == "Bedroom"
     assert coordinator.rooms[("hub-2", "00000001")].name == "Warehouse"
+    # Two spaces: no hub-less entry, a room id alone is ambiguous
+    assert ("", "00000001") not in coordinator.rooms
 
 
 _CENTRAL_ONE = MonitoringCompany(
