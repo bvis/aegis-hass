@@ -14,6 +14,7 @@ from custom_components.aegis_ajax.const import (
 from custom_components.aegis_ajax.event import (
     AjaxButtonPressEvent,
     AjaxDoorbellEvent,
+    AjaxKeypadAccessEvent,
     AjaxSecurityEvent,
     async_setup_entry,
 )
@@ -453,6 +454,43 @@ class TestAjaxButtonPressEvent:
         assert ("aegis_ajax", "313E5F32") in entity._attr_device_info["identifiers"]
 
 
+class TestAjaxKeypadAccessEvent:
+    """Per-keypad pass or code event (#686)."""
+
+    def _make_entity(self) -> AjaxKeypadAccessEvent:
+        coordinator = MagicMock()
+        coordinator.rooms = {}
+        coordinator.devices = {
+            "314F9F2A": MagicMock(
+                id="314F9F2A", name="Front door", device_type="keypad_outdoor", room_id=None
+            ),
+        }
+        return AjaxKeypadAccessEvent(coordinator=coordinator, device_id="314F9F2A")
+
+    def test_unique_id_and_event_type(self) -> None:
+        entity = self._make_entity()
+        assert entity.unique_id == "aegis_ajax_314F9F2A_keypad_access_event"
+        assert entity.event_types == ["access"]
+
+    def test_handle_event_triggers_and_writes(self) -> None:
+        entity = self._make_entity()
+        entity._trigger_event = MagicMock()
+        entity.async_write_ha_state = MagicMock()
+
+        entity.handle_event("access", {"device_id": "314F9F2A"})
+
+        entity._trigger_event.assert_called_once_with("access", {"device_id": "314F9F2A"})
+        entity.async_write_ha_state.assert_called_once()
+
+    def test_handle_event_ignores_other_types(self) -> None:
+        entity = self._make_entity()
+        entity._trigger_event = MagicMock()
+
+        entity.handle_event("pressed", {})
+
+        entity._trigger_event.assert_not_called()
+
+
 class TestEventSetup:
     async def test_creates_device_events_for_registered_capabilities(self) -> None:
         def device(device_id: str, device_type: str) -> Device:
@@ -477,6 +515,9 @@ class TestEventSetup:
             "video-doorbell": device("video-doorbell", "video_edge_doorbell"),
             "motion-doorbell": device("motion-doorbell", "motion_cam_video_doorbell"),
             "button": device("button", "button"),
+            "outdoor": device("outdoor", "keypad_outdoor"),
+            "touch": device("touch", "keypad_touchscreen"),
+            "plus": device("plus", "keypad_plus"),
             "other": device("other", "door_protect"),
         }
         entry = MagicMock(runtime_data=coordinator)
@@ -488,6 +529,8 @@ class TestEventSetup:
             "aegis_ajax_video-doorbell_doorbell_event",
             "aegis_ajax_motion-doorbell_doorbell_event",
             "aegis_ajax_button_button_press_event",
+            "aegis_ajax_outdoor_keypad_access_event",
+            "aegis_ajax_touch_keypad_access_event",
         }
 
 

@@ -465,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Erişim",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Kart veya kod"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {

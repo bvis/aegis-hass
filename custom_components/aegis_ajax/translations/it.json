@@ -465,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Accesso",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Tessera o codice"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {

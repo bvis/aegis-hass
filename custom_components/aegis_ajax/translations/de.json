@@ -465,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Zugang",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Karte oder Code"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {

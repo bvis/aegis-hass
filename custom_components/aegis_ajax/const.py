@@ -822,6 +822,11 @@ MOTION_EVENT_TYPE = "motion"
 # Plus it is a roller-shutter-online flag).
 BUTTON_PRESS_EVENT_TYPE = "pressed"
 
+# A pass or code at a KeyPad Outdoor or TouchScreen (#686). The hub sends no
+# push for a pass that only opens a door; the keypad's own status row is the
+# only trace, so this rides the status stream like the Button press.
+KEYPAD_ACCESS_EVENT_TYPE = "access"
+
 # Maps a DeviceCommand failure-oneof case (what the hub returned) to a
 # translated `exceptions.*` message key. Unmapped reasons fall back to
 # `command_failed`, which echoes the raw reason. Messages stay factual —

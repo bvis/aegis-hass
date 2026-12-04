@@ -465,6 +465,16 @@
                         }
                     }
                 }
+            },
+            "keypad_access": {
+                "name": "Доступ",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "access": "Картка або код"
+                        }
+                    }
+                }
             }
         },
         "binary_sensor": {
