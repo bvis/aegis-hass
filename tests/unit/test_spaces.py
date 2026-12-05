@@ -864,6 +864,9 @@ class TestGetMemberSpacePermissions:
         v2 = prefs.member_push_preferences_v2
         v2.alarm.video.state = prefs_pb2.DisplayMemberPushPreferencesV2.PUSH_PREFERENCE_STATE_NORMAL
         v2.video.human.enabled = True
+        v2.doorbell_ringing.state = (
+            prefs_pb2.DisplayMemberPushPreferencesV2.DOORBELL_RINGING_PUSH_PREFERENCE_STATE_DISABLE
+        )
 
         class _LiteStub:
             def __init__(self, ch: object) -> None: ...
@@ -887,6 +890,7 @@ class TestGetMemberSpacePermissions:
                 "legacy": ["ALARM"],
                 "alarm_video": "NORMAL",
                 "video": {"motion": False, "human": True, "pet": False, "vehicle": False},
+                "doorbell_ringing": "DISABLE",
                 "visible_tabs": None,
             }
         }
@@ -1022,7 +1026,13 @@ class TestGetMemberSpacePermissions:
             await api.get_member_space_permissions("space-1", "AAAA1111")
 
         assert api.member_push_preferences == {
-            "space-1": {"legacy": [], "alarm_video": None, "video": None, "visible_tabs": None}
+            "space-1": {
+                "legacy": [],
+                "alarm_video": None,
+                "video": None,
+                "doorbell_ringing": None,
+                "visible_tabs": None,
+            }
         }
 
     @pytest.mark.asyncio

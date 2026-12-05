@@ -848,6 +848,9 @@ Once entered, the values are stored on the config entry and persist across resta
 >   starts, so restart after changing it in the app, and it is only there while the
 >   bypass switches option is on its default, automatic. If yours has the tabs and
 >   still gets nothing, open an issue and attach that file.
+>   Doorbell rings have their own switch in the same screen (*Doorbell ringing*); when it
+>   is off Ajax sends that account no ring. The same diagnostics block shows it as
+>   `doorbell_ringing` (`DISABLE` means off).
 >
 > Either way you'd still get changes on the next poll, just not instantly.
 
