@@ -13,6 +13,7 @@ fix is physical (check hub power, firewall, etc.).
 
 from __future__ import annotations
 
+import inspect
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -37,6 +38,18 @@ if TYPE_CHECKING:
 
     from homeassistant.core import HomeAssistant
     from homeassistant.data_entry_flow import FlowResult
+
+
+# HA 2026.11 lets an issue belong to its config entry, so removing the entry
+# removes the issue too. Older cores reject the keyword, and the minimum we
+# support (2025.11) is one of them, so ask only where it exists.
+_ISSUES_TAKE_ENTRY = "config_entry_id" in inspect.signature(ir.async_create_issue).parameters
+
+
+def _belongs_to(entry_id: str) -> dict[str, str]:
+    """Return the `config_entry_id` keyword when this core accepts it."""
+    return {"config_entry_id": entry_id} if _ISSUES_TAKE_ENTRY else {}
+
 
 DOCS_BASE_URL = "https://github.com/bvis/aegis-hass#"
 
@@ -97,6 +110,7 @@ def async_register_service_pin_transition(
         hass,
         DOMAIN,
         issue_id,
+        **_belongs_to(entry_id),
         is_fixable=False,
         is_persistent=True,
         severity=ir.IssueSeverity.WARNING,
@@ -173,6 +187,7 @@ def async_register_fcm_credentials_invalid(hass: HomeAssistant, *, entry_id: str
         hass,
         DOMAIN,
         _issue_id(ISSUE_FCM_CREDENTIALS_INVALID, entry_id),
+        **_belongs_to(entry_id),
         is_fixable=True,
         severity=ir.IssueSeverity.ERROR,
         translation_key=ISSUE_FCM_CREDENTIALS_INVALID,
@@ -205,6 +220,7 @@ def async_register_fcm_credentials_malformed(
         hass,
         DOMAIN,
         _issue_id(ISSUE_FCM_CREDENTIALS_MALFORMED, entry_id),
+        **_belongs_to(entry_id),
         is_fixable=True,
         severity=ir.IssueSeverity.ERROR,
         translation_key=ISSUE_FCM_CREDENTIALS_MALFORMED,
@@ -231,6 +247,7 @@ def async_register_fcm_not_configured(hass: HomeAssistant, *, entry_id: str) -> 
         hass,
         DOMAIN,
         _issue_id(ISSUE_FCM_NOT_CONFIGURED, entry_id),
+        **_belongs_to(entry_id),
         is_fixable=True,
         severity=ir.IssueSeverity.WARNING,
         translation_key=ISSUE_FCM_NOT_CONFIGURED,
@@ -263,6 +280,7 @@ def async_register_fcm_push_stuck(
         hass,
         DOMAIN,
         _issue_id(ISSUE_FCM_PUSH_STUCK, entry_id),
+        **_belongs_to(entry_id),
         is_fixable=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key=ISSUE_FCM_PUSH_STUCK,
@@ -301,6 +319,7 @@ def async_register_fcm_never_delivered(
         hass,
         DOMAIN,
         _issue_id(ISSUE_FCM_NEVER_DELIVERED, entry_id),
+        **_belongs_to(entry_id),
         is_fixable=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key=ISSUE_FCM_NEVER_DELIVERED,
@@ -369,6 +388,7 @@ def async_check_pin_code_format(
             hass,
             DOMAIN,
             issue_id,
+            **_belongs_to(entry_id),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key=ISSUE_PIN_CODE_UPDATE,
