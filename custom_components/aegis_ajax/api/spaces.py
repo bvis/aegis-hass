@@ -465,6 +465,15 @@ def _push_preferences_summary(prefs: Any) -> dict[str, Any]:  # noqa: ANN401
         video = {
             kind: getattr(v2.video, kind).enabled for kind in ("motion", "human", "pet", "vehicle")
         }
+    # The member's "Doorbell ringing" push switch (#728): DISABLE means Ajax
+    # sends no ring push to this account.
+    doorbell = None
+    if v2.HasField("doorbell_ringing"):
+        doorbell = name(
+            prefs_pb2.DisplayMemberPushPreferencesV2.DoorbellRingingPushPreferenceState,
+            v2.doorbell_ringing.state,
+            "DOORBELL_RINGING_PUSH_PREFERENCE_STATE_",
+        )
     # The notification tabs the member may see ("View notifications" in the
     # app). With none listed Ajax sends the member no pushes at all, whatever
     # the per-type switches say (measured 2026-11-18).
@@ -478,4 +487,10 @@ def _push_preferences_summary(prefs: Any) -> dict[str, Any]:  # noqa: ANN401
             )
             for f in prefs.folder_preferences.folder_preferences
         )
-    return {"legacy": legacy, "alarm_video": alarm_video, "video": video, "visible_tabs": tabs}
+    return {
+        "legacy": legacy,
+        "alarm_video": alarm_video,
+        "video": video,
+        "doorbell_ringing": doorbell,
+        "visible_tabs": tabs,
+    }
