@@ -129,7 +129,11 @@ untick stop updating; delete them from their device page.
 > Notification settings → View notifications): with none selected it receives no
 > pushes at all (see the FCM troubleshooting note below). You can also revoke its
 > **photo / video** access if you don't use
-> Photo on Demand or alarm photos, so Home Assistant never has access to camera images. To make
+> Photo on Demand or alarm photos, so Home Assistant has no access to camera images.
+> The exception is a video doorbell: Ajax only sends doorbell rings to users who can
+> watch its live video, so if you want rings, keep the doorbell's live view allowed for
+> this user (Ajax app → Control → gear icon → Privacy → Users). That also lets this
+> account see the doorbell's video. To make
 > the alarm panel view-only, also remove that user's permission to arm and disarm: the panel keeps
 > showing the alarm state, and an arm or disarm from Home Assistant is refused by Ajax. Other
 > controls, such as the bypass switches, follow their own Ajax permissions. This keeps
@@ -850,7 +854,9 @@ Once entered, the values are stored on the config entry and persist across resta
 >   still gets nothing, open an issue and attach that file.
 >   Doorbell rings have their own switch in the same screen (*Doorbell ringing*); when it
 >   is off Ajax sends that account no ring. The same diagnostics block shows it as
->   `doorbell_ringing` (`DISABLE` means off).
+>   `doorbell_ringing` (`DISABLE` means off). Ajax also sends rings only to users
+>   allowed to watch the doorbell's live video: for a non-admin user, allow it under
+>   Control → gear icon → Privacy → Users (#728).
 >
 > Either way you'd still get changes on the next poll, just not instantly.
 
