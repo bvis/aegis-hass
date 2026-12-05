@@ -58,6 +58,7 @@ class TestSessionMetadata:
         session._user_hex_id = "user123"
         session._device_id = "device-uuid-1"
         session._email = None
+        session._app_label = "Ajax Security System"
         meta = session.get_session_metadata()
         keys = {k for k, v in meta}
         assert "client-session-token" in keys
@@ -96,9 +97,25 @@ class TestSessionMetadata:
         session._user_hex_id = "uid"
         session._email = "test@example.com"
         session._device_id = "dev1"
+        session._app_label = "Ajax Security System"
         meta = dict(session.get_session_metadata())
         assert meta["client-user-login"] == "test@example.com"
         assert meta["client-user-role"] == "USER"
+
+    def test_ajax_pro_label_logs_in_as_pro(self) -> None:
+        """#725: the PRO app's accounts are refused as USER, and their calls too."""
+        session = AjaxSession(device_id="dev1", app_label="ajax_pro")
+        session.set_credentials("pro@example.com", "pw")
+        session.set_session("aabb", "uid")
+        assert session.get_login_params()["user_role"] == 2  # USER_ROLE_PRO
+        assert dict(session.get_session_metadata())["client-user-role"] == "PRO"
+
+    def test_other_labels_stay_user(self) -> None:
+        session = AjaxSession(device_id="dev1", app_label="Protegim_alarm")
+        session.set_credentials("u@example.com", "pw")
+        session.set_session("aabb", "uid")
+        assert session.get_login_params()["user_role"] == 1  # USER_ROLE_USER
+        assert dict(session.get_session_metadata())["client-user-role"] == "USER"
 
     def test_combined_metadata(self) -> None:
         session = AjaxSession.__new__(AjaxSession)

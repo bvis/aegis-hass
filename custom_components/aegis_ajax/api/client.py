@@ -32,7 +32,6 @@ if TYPE_CHECKING:
 # async event loop never triggers a blocking-import violation at runtime.
 # _proto_path is loaded by api/__init__.py before this module.
 # isort: off
-from v3.mobilegwsvc.commonmodels.type import user_role_pb2  # noqa: E402
 from v3.mobilegwsvc.service.login_by_password import (  # noqa: E402
     endpoint_pb2_grpc as login_password_grpc,
     request_pb2 as login_password_req,
@@ -331,7 +330,7 @@ class AjaxGrpcClient:
         request = login_password_req.LoginByPasswordRequest(
             email=params["email"],
             password_sha256_hash=params["password_sha256_hash"],
-            user_role=user_role_pb2.USER_ROLE_USER,
+            user_role=int(self._session.user_role),
         )
 
         metadata = self._session.get_device_info_metadata()
@@ -363,7 +362,7 @@ class AjaxGrpcClient:
 
         request = login_totp_req.LoginByTotpRequest(
             email=email,
-            user_role=user_role_pb2.USER_ROLE_USER,
+            user_role=int(self._session.user_role),
             totp=totp_code,
             request_id=request_id,
         )

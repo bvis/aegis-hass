@@ -433,3 +433,23 @@ class TestIsClientRejected:
         err = _rpc_error(grpc.StatusCode.UNIMPLEMENTED, "Method not found")
         assert not is_client_rejected(err)
         assert is_client_rejected(err, api_retired=True)
+
+
+class TestLoginUserRole:
+    """#725: an Ajax PRO account is refused unless the login says PRO."""
+
+    @pytest.mark.parametrize(("label", "role"), [("ajax_pro", 2), ("Ajax Security System", 1)])
+    async def test_login_requests_carry_the_label_role(self, label: str, role: int) -> None:
+        client = AjaxGrpcClient(email="a@b.com", password="p", app_label=label)
+        client._get_channel = MagicMock()  # type: ignore[method-assign]
+        stub = MagicMock()
+        stub.execute = AsyncMock(return_value=MagicMock(HasField=lambda f: f == "success"))
+        mod = "custom_components.aegis_ajax.api.client"
+        with (
+            patch(f"{mod}.login_password_grpc.LoginByPasswordServiceStub", return_value=stub),
+            patch(f"{mod}.login_totp_grpc.LoginByTotpServiceStub", return_value=stub),
+        ):
+            await client.login()
+            await client.login_totp("a@b.com", "req", "123456")
+        roles = [call.args[0].user_role for call in stub.execute.await_args_list]
+        assert roles == [role, role]

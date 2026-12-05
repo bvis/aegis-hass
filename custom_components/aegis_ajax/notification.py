@@ -925,7 +925,6 @@ class AjaxNotificationListener:
     async def _register_push_token(self, fcm_token: str) -> None:
         """Register the FCM token with Ajax servers via gRPC."""
         try:
-            from v3.mobilegwsvc.commonmodels.type import user_role_pb2  # noqa: PLC0415
             from v3.mobilegwsvc.service.upsert_push_token import (  # noqa: PLC0415
                 endpoint_pb2_grpc,
                 request_pb2,
@@ -938,7 +937,7 @@ class AjaxNotificationListener:
             stub = endpoint_pb2_grpc.UpsertPushTokenServiceStub(channel)
             request = request_pb2.UpsertPushTokenRequest(
                 user_hex_id=client.session.user_hex_id or "",
-                user_role=user_role_pb2.USER_ROLE_USER,
+                user_role=int(client.session.user_role),
                 push_token=fcm_token,
                 push_token_type=5,  # PUSH_TOKEN_TYPE_AOS_FCM
             )

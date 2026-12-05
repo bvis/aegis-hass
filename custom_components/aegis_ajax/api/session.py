@@ -89,6 +89,11 @@ class AjaxSession:
     def app_label(self) -> str:
         return self._app_label
 
+    @property
+    def user_role(self) -> UserRole:
+        """Role the servers expect for this app: the Ajax PRO app logs in as PRO (#725)."""
+        return UserRole.PRO if self._app_label == "ajax_pro" else UserRole.USER
+
     @staticmethod
     def hash_password(password: str) -> str:
         """Return the SHA-256 hex digest of the given password.
@@ -136,7 +141,7 @@ class AjaxSession:
         ]
         if self._email:
             result.append(("client-user-login", self._email))
-        result.append(("client-user-role", "USER"))
+        result.append(("client-user-role", self.user_role.name))
         return result
 
     def get_device_info_metadata(self) -> list[tuple[str, str]]:
@@ -158,5 +163,5 @@ class AjaxSession:
         return {
             "email": self._email,
             "password_sha256_hash": self._password_hash,
-            "user_role": UserRole.USER,
+            "user_role": self.user_role,
         }
