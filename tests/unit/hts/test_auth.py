@@ -10,6 +10,7 @@ from custom_components.aegis_ajax.api.hts.auth import (
 )
 from custom_components.aegis_ajax.api.hts.messages import (
     AUTH_KEY_CONNECTED,
+    tlv_decode,
     tlv_encode,
 )
 
@@ -92,6 +93,16 @@ class TestBuildConnectRequest:
             app_label="test",
         )
         assert isinstance(payload, bytes)
+
+    @pytest.mark.parametrize(("app_label", "flag"), [("ajax_pro", 1), ("Ajax", 0), ("AIKO", 0)])
+    def test_pro_login_flag_follows_the_app_label(self, app_label: str, flag: int) -> None:
+        """#725: the hub connection rejects a PRO account that connects as a regular user."""
+        params = tlv_decode(
+            build_connect_request(login_token=b"\x01" * 16, device_id="dev1", app_label=app_label)
+        )
+        # sub-key, key 2, token, then key 5 and its value
+        assert params[3] == bytes([5])
+        assert params[4] == bytes([flag])
 
 
 class TestParseConnectedResponse:

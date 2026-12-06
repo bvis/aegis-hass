@@ -97,7 +97,9 @@ def build_connect_request(
         login_token,  # value: raw session token bytes
         # key=3 (push_token_type) and key=4 (push_token) omitted — no push token
         bytes([5]),  # key: isProLoginRequest
-        bytes([0]),  # value: false
+        # The hub connection drops a PRO account during the handshake unless
+        # this says PRO, same as the gRPC login role (#725).
+        bytes([1 if app_label == "ajax_pro" else 0]),
         bytes([7]),  # key: client device ID
         full_device_id.encode(),  # value: "uuid_AppLabel"
         bytes([8]),  # key: application label
