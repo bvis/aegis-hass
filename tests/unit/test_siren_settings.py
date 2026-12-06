@@ -495,3 +495,32 @@ class TestSetupEntries:
         added: list = []
         await select_setup_entry(MagicMock(), entry, lambda e: added.extend(e))
         assert len(added) == 1
+
+
+class TestOneShotReadsCancelTheirStream:
+    """The reads stop at the first snapshot, so they must end the call themselves."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "method", ["get_hub_device_siren_settings", "get_hub_device_temperature"]
+    )
+    async def test_stream_cancelled_after_snapshot(self, method: str) -> None:
+        client = MagicMock()
+        client._get_channel.return_value = MagicMock()
+        client._session.get_call_metadata.return_value = []
+        api = DevicesApi(client)
+
+        msg = MagicMock()
+        msg.HasField.side_effect = lambda field: field == "success"
+        msg.success.WhichOneof.return_value = "snapshot"
+        msg.success.snapshot.hub_device = _street_siren(alarm_duration=60, volume_level=1)
+
+        stream = MagicMock()
+        stream.__aiter__.return_value = [msg]
+        stub_instance = MagicMock()
+        stub_instance.execute.return_value = stream
+
+        with _patch_stream_hub_device(MagicMock(return_value=stub_instance)):
+            await getattr(api, method)("hub-1", "30EA219B")
+
+        stream.cancel.assert_called_once_with()
