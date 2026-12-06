@@ -2,8 +2,14 @@
     "domain": "aegis_ajax",
     "name": "Aegis for Ajax",
     "after_dependencies": ["frontend", "http", "web_rtc"],
+    "categories": [
+        "security_safety.alarm_systems",
+        "security_safety.cameras",
+        "security_safety.doorbells_intercoms"
+    ],
     "codeowners": ["@bvis"],
     "config_flow": true,
+    "connectivity": ["cloud"],
     "dependencies": ["media_source"],
     "dhcp": [
         {"macaddress": "9C756E*"}
@@ -14,5 +20,5 @@
     "issue_tracker": "https://github.com/bvis/aegis-hass/issues",
     "loggers": ["firebase_messaging"],
     "requirements": ["grpcio>=1.75.1", "protobuf>=6.31.1", "firebase-messaging>=0.4.5"],
-    "version": "1.36.0-beta.4"
+    "version": "1.36.0-beta.6"
 }

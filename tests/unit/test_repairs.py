@@ -24,6 +24,7 @@ from custom_components.aegis_ajax.repairs import (
     async_clear_fcm_not_configured,
     async_clear_hts_chronic_failure,
     async_clear_hub_offline,
+    async_clear_service_pin_transitions,
     async_create_fix_flow,
     async_register_fcm_credentials_invalid,
     async_register_fcm_not_configured,
@@ -420,3 +421,78 @@ class TestLearnMoreAnchorsResolve:
 
     def test_docs_base_url_points_at_the_readme(self) -> None:
         assert DOCS_BASE_URL.endswith("#")
+
+
+class TestIssuesBelongToTheirEntry:
+    """HA 2026.11+ deletes an entry's issues with it; older cores reject the keyword."""
+
+    @pytest.mark.parametrize("supported", [True, False])
+    def test_entry_scoped_issue_passes_config_entry_id_only_when_supported(
+        self, supported: bool
+    ) -> None:
+        hass = MagicMock()
+        with (
+            patch("custom_components.aegis_ajax.repairs._ISSUES_TAKE_ENTRY", supported),
+            patch("custom_components.aegis_ajax.repairs.ir.async_create_issue") as create,
+        ):
+            async_register_fcm_not_configured(hass, entry_id="entry-abc")
+
+        kwargs = create.call_args.kwargs
+        if supported:
+            assert kwargs["config_entry_id"] == "entry-abc"
+        else:
+            assert "config_entry_id" not in kwargs
+
+    def test_removed_entry_is_not_named(self) -> None:
+        """The newer core raises for an unknown entry, so a removed account isn't named."""
+        hass = MagicMock()
+        hass.config_entries.async_get_entry.return_value = None
+        with (
+            patch("custom_components.aegis_ajax.repairs._ISSUES_TAKE_ENTRY", True),
+            patch("custom_components.aegis_ajax.repairs.ir.async_create_issue") as create,
+        ):
+            async_register_fcm_not_configured(hass, entry_id="entry-abc")
+
+        assert "config_entry_id" not in create.call_args.kwargs
+
+    def test_clear_service_pin_transitions_only_touches_that_entry(self) -> None:
+        hass = MagicMock()
+        registry = MagicMock()
+        registry.issues = {
+            (DOMAIN, "service_pin_required:force_arm:entry-abc"): None,
+            (DOMAIN, "service_pin_required:disarm:entry-abc"): None,
+            (DOMAIN, "service_pin_required:force_arm:entry-other"): None,
+            (DOMAIN, "fcm_not_configured:entry-abc"): None,
+            ("other_domain", "service_pin_required:force_arm:entry-abc"): None,
+        }
+        with (
+            patch("custom_components.aegis_ajax.repairs.ir.async_get", return_value=registry),
+            patch("custom_components.aegis_ajax.repairs.ir.async_delete_issue") as delete,
+        ):
+            async_clear_service_pin_transitions(hass, entry_id="entry-abc")
+
+        deleted = sorted(c.args[2] for c in delete.call_args_list)
+        assert deleted == [
+            "service_pin_required:disarm:entry-abc",
+            "service_pin_required:force_arm:entry-abc",
+        ]
+
+    def test_space_scoped_issue_never_names_an_entry(self) -> None:
+        hass = MagicMock()
+        with (
+            patch("custom_components.aegis_ajax.repairs._ISSUES_TAKE_ENTRY", True),
+            patch("custom_components.aegis_ajax.repairs.ir.async_create_issue") as create,
+        ):
+            async_register_hub_offline(hass, space_id="space-1", hub_name="Hub", hours_offline=24)
+
+        assert "config_entry_id" not in create.call_args.kwargs
+
+    def test_detection_matches_the_installed_core(self) -> None:
+        import inspect  # noqa: PLC0415
+
+        from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415
+
+        from custom_components.aegis_ajax import repairs  # noqa: PLC0415
+
+        expected = "config_entry_id" in inspect.signature(ir.async_create_issue).parameters
+        assert expected is repairs._ISSUES_TAKE_ENTRY
