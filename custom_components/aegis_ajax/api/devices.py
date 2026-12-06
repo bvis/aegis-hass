@@ -248,6 +248,17 @@ def _video_edge_interfaces(video_edge: Any) -> list[dict[str, Any]]:  # noqa: AN
     return interfaces
 
 
+def _cancel_stream(stream: Any) -> None:  # noqa: ANN401
+    """End a one-shot read's stream once we have what we came for.
+
+    These reads take the first snapshot and return, which leaves the call open
+    on the server until its deadline. Cancelling releases it right away.
+    """
+    cancel = getattr(stream, "cancel", None)
+    if cancel is not None:
+        cancel()
+
+
 class DevicesApi:
     """API operations for devices."""
 
@@ -361,44 +372,47 @@ class DevicesApi:
         request = request_pb2.StreamHubDeviceRequest(hub_id=hub_id, hub_device_id=hub_device_id)
         stream = stub.execute(request, metadata=metadata, timeout=10)
 
-        async for msg in stream:
-            if msg.HasField("success"):
-                if msg.success.WhichOneof("success") == "snapshot":
-                    hub_device = msg.success.snapshot.hub_device
-                    temperature = devices_parser.parse_hub_device_temperature(hub_device)
-                    if temperature is None:
-                        # #229 proto-drift probe: our HubDevice proto models only
-                        # the `_mini` curtain-outdoor variant. If a Base/Plus unit
-                        # populates a oneof case we don't know (or one without a
-                        # `device_temperature`), the value silently vanishes. Log
-                        # the actual case so we can extend the proto from a real
-                        # device's response (cf. #206).
-                        #
-                        # `case=None` on its own cannot say whether the family is
-                        # missing from our definitions or the device simply sent
-                        # nothing, so report the unknown-field numbers alongside
-                        # it: an unmodelled case leaves its wire number there and
-                        # names itself (#408).
-                        case = (
-                            hub_device.WhichOneof("device")
-                            if hasattr(hub_device, "WhichOneof")
-                            else None
-                        )
-                        _LOGGER.debug(
-                            "StreamHubDevice for %s: no temperature; "
-                            "HubDevice oneof case=%r unmodelled_case_numbers=%s",
-                            hub_device_id,
-                            case,
-                            devices_parser.unmodelled_device_case_numbers(hub_device),
-                        )
-                    return temperature
-            elif msg.HasField("failure"):
-                _LOGGER.debug(
-                    "StreamHubDevice failed for device %s: %s",
-                    hub_device_id,
-                    msg.failure,
-                )
-                break
+        try:
+            async for msg in stream:
+                if msg.HasField("success"):
+                    if msg.success.WhichOneof("success") == "snapshot":
+                        hub_device = msg.success.snapshot.hub_device
+                        temperature = devices_parser.parse_hub_device_temperature(hub_device)
+                        if temperature is None:
+                            # #229 proto-drift probe: our HubDevice proto models only
+                            # the `_mini` curtain-outdoor variant. If a Base/Plus unit
+                            # populates a oneof case we don't know (or one without a
+                            # `device_temperature`), the value silently vanishes. Log
+                            # the actual case so we can extend the proto from a real
+                            # device's response (cf. #206).
+                            #
+                            # `case=None` on its own cannot say whether the family is
+                            # missing from our definitions or the device simply sent
+                            # nothing, so report the unknown-field numbers alongside
+                            # it: an unmodelled case leaves its wire number there and
+                            # names itself (#408).
+                            case = (
+                                hub_device.WhichOneof("device")
+                                if hasattr(hub_device, "WhichOneof")
+                                else None
+                            )
+                            _LOGGER.debug(
+                                "StreamHubDevice for %s: no temperature; "
+                                "HubDevice oneof case=%r unmodelled_case_numbers=%s",
+                                hub_device_id,
+                                case,
+                                devices_parser.unmodelled_device_case_numbers(hub_device),
+                            )
+                        return temperature
+                elif msg.HasField("failure"):
+                    _LOGGER.debug(
+                        "StreamHubDevice failed for device %s: %s",
+                        hub_device_id,
+                        msg.failure,
+                    )
+                    break
+        finally:
+            _cancel_stream(stream)
         return None
 
     async def get_hub_device_siren_settings(
@@ -426,21 +440,24 @@ class DevicesApi:
         request = request_pb2.StreamHubDeviceRequest(hub_id=hub_id, hub_device_id=hub_device_id)
         stream = stub.execute(request, metadata=metadata, timeout=10)
 
-        async for msg in stream:
-            if msg.HasField("success"):
-                if msg.success.WhichOneof("success") == "snapshot":
-                    hub_device = msg.success.snapshot.hub_device
-                    settings = devices_parser.parse_hub_device_siren_settings(hub_device)
-                    if not settings:
-                        _log_empty_siren_settings(hub_device_id, hub_device)
-                    return settings
-            elif msg.HasField("failure"):
-                _LOGGER.debug(
-                    "StreamHubDevice (siren settings) failed for device %s: %s",
-                    hub_device_id,
-                    msg.failure,
-                )
-                break
+        try:
+            async for msg in stream:
+                if msg.HasField("success"):
+                    if msg.success.WhichOneof("success") == "snapshot":
+                        hub_device = msg.success.snapshot.hub_device
+                        settings = devices_parser.parse_hub_device_siren_settings(hub_device)
+                        if not settings:
+                            _log_empty_siren_settings(hub_device_id, hub_device)
+                        return settings
+                elif msg.HasField("failure"):
+                    _LOGGER.debug(
+                        "StreamHubDevice (siren settings) failed for device %s: %s",
+                        hub_device_id,
+                        msg.failure,
+                    )
+                    break
+        finally:
+            _cancel_stream(stream)
         return {}
 
     async def get_video_edge_onvif_rtsp_settings(
