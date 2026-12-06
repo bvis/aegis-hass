@@ -102,6 +102,7 @@ from custom_components.aegis_ajax.entity import build_device_info, is_hub_device
 from custom_components.aegis_ajax.repairs import (  # noqa: E402
     async_check_grpcio_version,
     async_check_pin_code_format,
+    async_clear_service_pin_transitions,
     async_register_service_pin_transition,
     async_register_service_target_transition,
 )
@@ -1242,6 +1243,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: AjaxCobrandedConfigEntr
     )
 
     await async_remove_fcm_stores(hass, entry.entry_id)
+    async_clear_service_pin_transitions(hass, entry_id=entry.entry_id)
     if "session_token" not in entry.data or "user_hex_id" not in entry.data:
         return
 
