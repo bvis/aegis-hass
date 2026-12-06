@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Ajax PRO accounts couldn't log in (#725).** With the `ajax_pro` app label, setup said "Invalid email or password" even when the same login worked in the Ajax PRO app, because Home Assistant always signed in as a regular user. It now signs in, and registers for push notifications, as a PRO user when the label is `ajax_pro`; every other label is unchanged. Found and tested by @pretpat77. **Requests to Ajax:** none added.
+- **Ajax PRO accounts: hub connection kept dropping (#725).** After the login fix, the direct connection to the hub still closed during sign-in for `ajax_pro`, which left the hub's network sensors unavailable. It now connects as a PRO user too; every other label is unchanged. Found and tested by @pretpat77. **Requests to Ajax:** none added.
 - **Devices of a second hub got the rooms of the first (#724).** With two spaces in one entry, Ajax numbers rooms and groups from 1 on each hub, so a device of the second hub could be suggested the area of a same-numbered room on the first, and a group panel's `member_device_ids` listed devices of the other hub's group with the same number. Rooms and group members now come from the device's own hub. Areas already set on existing devices don't change by themselves: fix them once on the device page. Reported by @antonavramenko90-cmd. **Requests to Ajax:** none added.
 
 ## [1.35.0] - 2026-12-03
