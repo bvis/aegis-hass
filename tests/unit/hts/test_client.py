@@ -1898,6 +1898,33 @@ class TestStatusRefreshLoop:
         assert hub_ids_called == {"001C940E", "00B1A532"}
 
     @pytest.mark.asyncio
+    async def test_status_refresh_loop_skips_hubs_outside_selected_spaces(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """#721: the periodic refresh only asks the hubs of the selected spaces."""
+        monkeypatch.setattr(
+            "custom_components.aegis_ajax.api.hts.client.STATUS_REFRESH_INTERVAL",
+            0,
+        )
+        from custom_components.aegis_ajax.api.hts.auth import HubInfo
+
+        client = _make_client(allowed_hub_ids={"001C940E"})
+        client._hubs = [
+            HubInfo(hub_id="001C940E", is_master=True),
+            HubInfo(hub_id="00B1A532", is_master=False),
+        ]
+        client._connected = True
+
+        async def fake_send(hub_id: str) -> None:
+            client._connected = False
+
+        client._send_request_full_status = AsyncMock(side_effect=fake_send)  # type: ignore[method-assign]
+
+        await client._status_refresh_loop()
+
+        assert [c.args[0] for c in client._send_request_full_status.await_args_list] == ["001C940E"]
+
+    @pytest.mark.asyncio
     async def test_status_refresh_loop_keeps_going_on_per_hub_failure(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
