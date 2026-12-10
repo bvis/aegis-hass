@@ -361,7 +361,7 @@ class HtsClient:
         # None means "all hubs" (preserves prior behaviour for callers that
         # don't pass it). The coordinator passes the hub_ids of the entry's
         # selected spaces so foreign hubs are never polled (#721).
-        self._allowed_hub_ids = allowed_hub_ids
+        self.allowed_hub_ids = allowed_hub_ids
 
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
@@ -1131,7 +1131,7 @@ class HtsClient:
         async def _request_data() -> None:
             await asyncio.sleep(0.1)
             for hub in self._hubs:
-                if self._allowed_hub_ids is not None and hub.hub_id not in self._allowed_hub_ids:
+                if self.allowed_hub_ids is not None and hub.hub_id not in self.allowed_hub_ids:
                     continue
                 try:
                     await self.request_hub_data(hub.hub_id)
@@ -1666,7 +1666,7 @@ class HtsClient:
 
     def _schedule_hub_refresh(self, hub_id: str, reason: str) -> None:
         """Refresh one hub state once when an unparsed hub update arrives."""
-        if self._allowed_hub_ids is not None and hub_id not in self._allowed_hub_ids:
+        if self.allowed_hub_ids is not None and hub_id not in self.allowed_hub_ids:
             return
         existing = self._refresh_tasks.get(hub_id)
         if existing and not existing.done():
@@ -1795,7 +1795,7 @@ class HtsClient:
             if not self._connected:
                 return
             for hub in self._hubs:
-                if self._allowed_hub_ids is not None and hub.hub_id not in self._allowed_hub_ids:
+                if self.allowed_hub_ids is not None and hub.hub_id not in self.allowed_hub_ids:
                     continue
                 try:
                     await self._send_request_full_status(hub.hub_id)

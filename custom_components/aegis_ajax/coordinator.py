@@ -1344,6 +1344,9 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             await self._ensure_authenticated()
             self.spaces = await self._refresh_spaces()
+            if self._hts_client is not None:
+                # HTS may have started before any space was known (#721)
+                self._hts_client.allowed_hub_ids = self._selected_hub_ids()
             core_done = True
             async_clear_client_rejected(self.hass)
             self._drop_cleared_alarms()
@@ -2091,6 +2094,13 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._hts_client is None:
             await self._start_hts()
 
+    def _selected_hub_ids(self) -> set[str] | None:
+        """Hub ids of the selected spaces, or None (every hub) while none is known.
+
+        An empty set would skip every hub, ours included (#721).
+        """
+        return {s.hub_id for s in self.spaces.values() if s.hub_id} or None
+
     async def _start_hts(self) -> None:
         """Start HTS in the background — never block the caller.
 
@@ -2130,9 +2140,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 user_hex_id=session.user_hex_id or "",
                 device_id=session.device_id,
                 app_label=session.app_label,
-                # An empty set would skip every hub, ours included: keep the old
-                # behaviour (all hubs) when no selected space has a hub_id yet.
-                allowed_hub_ids={s.hub_id for s in self.spaces.values() if s.hub_id} or None,
+                allowed_hub_ids=self._selected_hub_ids(),
             )
         except Exception as exc:
             _LOGGER.warning(
