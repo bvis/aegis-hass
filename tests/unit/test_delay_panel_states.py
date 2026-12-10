@@ -398,3 +398,22 @@ class TestPollIntegration:
         coordinator._maybe_restart_hts = AsyncMock()
         await coordinator._async_update_data()
         assert coordinator.delay_overlays["s1"].kind is DelayKind.ARMING
+
+    @pytest.mark.asyncio
+    async def test_poll_narrows_hts_to_the_hubs_of_selected_spaces(self) -> None:
+        """#721: HTS started before any space was known learns the hubs on the next poll."""
+        coordinator = _coordinator()
+        coordinator.spaces = {}
+        assert coordinator._selected_hub_ids() is None
+        coordinator._hts_client = MagicMock(allowed_hub_ids=None)
+        coordinator._refresh_spaces = AsyncMock(return_value={"s1": _space()})
+        coordinator._ensure_authenticated = AsyncMock()
+        coordinator._prune_manual_refresh = MagicMock()
+        coordinator._update_hub_offline_repairs = MagicMock()
+        coordinator._maybe_refresh_sim_and_firmware = AsyncMock()
+        coordinator._maybe_refresh_rooms = AsyncMock()
+        coordinator._streams_started = True
+        coordinator._maybe_fallback_device_snapshot = AsyncMock()
+        coordinator._maybe_restart_hts = AsyncMock()
+        await coordinator._async_update_data()
+        assert coordinator._hts_client.allowed_hub_ids == {HUB}

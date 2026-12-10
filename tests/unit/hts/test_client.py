@@ -1135,6 +1135,42 @@ class TestHandleUpdate:
         client._on_state_update.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_schedule_hub_refresh_respects_allowed_hub_ids(self) -> None:
+        """#721: reactive hub refresh must skip hubs outside selected spaces."""
+        client = _make_client(allowed_hub_ids={"11111111"})
+        client._hubs = [MagicMock(hub_id="12345678")]
+        client.request_hub_data = AsyncMock()
+
+        client._schedule_hub_refresh("12345678", "untrusted delta")
+        await asyncio.sleep(0)
+
+        client.request_hub_data.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_schedule_hub_refresh_when_allowed_hub_ids_is_none(self) -> None:
+        """Default (no allowed_hub_ids) preserves prior behaviour: refresh any hub."""
+        client = _make_client()
+        client._hubs = [MagicMock(hub_id="12345678")]
+        client.request_hub_data = AsyncMock()
+
+        client._schedule_hub_refresh("12345678", "untrusted delta")
+        await asyncio.sleep(0)
+
+        client.request_hub_data.assert_awaited_once_with("12345678")
+
+    @pytest.mark.asyncio
+    async def test_schedule_hub_refresh_for_allowed_hub(self) -> None:
+        """#721: reactive hub refresh proceeds for hubs in selected spaces."""
+        client = _make_client(allowed_hub_ids={"12345678"})
+        client._hubs = [MagicMock(hub_id="12345678")]
+        client.request_hub_data = AsyncMock()
+
+        client._schedule_hub_refresh("12345678", "untrusted delta")
+        await asyncio.sleep(0)
+
+        client.request_hub_data.assert_awaited_once_with("12345678")
+
+    @pytest.mark.asyncio
     async def test_listen_keeps_connection_open_on_idle_read_timeout(self) -> None:
         client = _make_client()
         client._connected = True
@@ -1860,6 +1896,33 @@ class TestStatusRefreshLoop:
         assert client._send_request_full_status.await_count == 2
         hub_ids_called = {call.args[0] for call in client._send_request_full_status.await_args_list}
         assert hub_ids_called == {"001C940E", "00B1A532"}
+
+    @pytest.mark.asyncio
+    async def test_status_refresh_loop_skips_hubs_outside_selected_spaces(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """#721: the periodic refresh only asks the hubs of the selected spaces."""
+        monkeypatch.setattr(
+            "custom_components.aegis_ajax.api.hts.client.STATUS_REFRESH_INTERVAL",
+            0,
+        )
+        from custom_components.aegis_ajax.api.hts.auth import HubInfo
+
+        client = _make_client(allowed_hub_ids={"001C940E"})
+        client._hubs = [
+            HubInfo(hub_id="001C940E", is_master=True),
+            HubInfo(hub_id="00B1A532", is_master=False),
+        ]
+        client._connected = True
+
+        async def fake_send(hub_id: str) -> None:
+            client._connected = False
+
+        client._send_request_full_status = AsyncMock(side_effect=fake_send)  # type: ignore[method-assign]
+
+        await client._status_refresh_loop()
+
+        assert [c.args[0] for c in client._send_request_full_status.await_args_list] == ["001C940E"]
 
     @pytest.mark.asyncio
     async def test_status_refresh_loop_keeps_going_on_per_hub_failure(
