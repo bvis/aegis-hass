@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.36.0] - unreleased
+## [1.36.0] - 2026-12-10
 
 **No rush:** change which spaces an account brings in without deleting it, photos on demand for more MotionCams, and which keypad read a pass. Install it whenever it suits you.
 
@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Marketplace filters.** The integration now says it connects through the cloud and lists its categories (alarm systems, cameras, doorbells), so it shows up when you filter the Marketplace by them.
 
 ### Fixed
+- **Only the hubs of your selected spaces are asked for data (#721).** On an account that can see more hubs than the spaces you picked, such as a PRO account, Home Assistant asked every one of them for its settings and status when it connected and again on every periodic refresh. Nothing from them showed up in Home Assistant, but the requests still went out. Now only the hubs of the selected spaces are asked. Found by @Sven2410, fixed by @attilayener. **Requests to Ajax:** one full request less per hub outside your spaces, at connect and on every refresh.
 - **Siren and temperature reads close their connection as soon as they have the value.** Every 15 minutes Home Assistant reads the settings of each siren, and the temperature of the devices that only report it that way, and it used to leave each of those reads open until it timed out ten seconds later. **Requests to Ajax:** none added.
 - **Ajax PRO accounts couldn't log in (#725).** With the `ajax_pro` app label, setup said "Invalid email or password" even when the same login worked in the Ajax PRO app, because Home Assistant always signed in as a regular user. It now signs in, and registers for push notifications, as a PRO user when the label is `ajax_pro`; every other label is unchanged. Found and tested by @pretpat77. **Requests to Ajax:** none added.
 - **Ajax PRO accounts: hub connection kept dropping (#725).** After the login fix, the direct connection to the hub still closed during sign-in for `ajax_pro`, which left the hub's network sensors unavailable. It now connects as a PRO user too; every other label is unchanged. Found and tested by @pretpat77. **Requests to Ajax:** none added.
