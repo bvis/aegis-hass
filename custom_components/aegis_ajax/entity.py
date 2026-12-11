@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceEntry, DeviceInfo, DeviceRegistry
@@ -14,7 +14,7 @@ from custom_components.aegis_ajax.const import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from custom_components.aegis_ajax.api.models import Device, DeviceCommand, Room
     from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
@@ -44,6 +44,12 @@ if TYPE_CHECKING:
 # dataclass `DeviceInfo` became in 2026.11 (#593), which keeps
 # `__required_keys__`/`__optional_keys__` only as a compatibility layer.
 _VIA_DEVICE_ID_SUPPORTED = "via_device_id" in DeviceInfo.__annotations__
+
+
+# `DeviceInfo` built from keyword arguments held in a dict. Typed loosely
+# because the type checker refuses `**dict` on the cores where `DeviceInfo` is
+# still a `TypedDict` (before 2026.11) and accepts it where it is a dataclass.
+make_device_info: Callable[..., DeviceInfo] = DeviceInfo
 
 
 def is_hub_device(device: Device) -> bool:
@@ -87,14 +93,18 @@ _MODEL_OVERRIDES: dict[str, str] = {
 }
 
 
-def build_device_info(
+def device_info_fields(
     device: Device,
     rooms: Mapping[tuple[str, str], Room] | None = None,
     *,
     firmware_version: str | None = None,
     via_device_id: str | None = None,
-) -> DeviceInfo:
-    """Build a HA DeviceInfo for an Ajax device.
+) -> dict[str, Any]:
+    """The device-registry fields of an Ajax device, as plain keyword arguments.
+
+    `DeviceInfo` is a dataclass since HA 2026.11 and treating it as a dict
+    (item assignment, `update()`, `**`) is deprecated from 2026.12 (#737), so
+    the fields are collected here first and `DeviceInfo` is only constructed.
 
     Sets `serial_number` from the Ajax device id (the hex hardware identifier
     shown in the Ajax app) and `suggested_area` from the device's Ajax room
@@ -104,28 +114,42 @@ def build_device_info(
     entry id (`coordinator.hub_registry_id`), used for the child→hub link on
     HA 2026.8+ and ignored for hubs themselves (#444).
     """
-    is_hub = is_hub_device(device)
-    info = DeviceInfo(
-        identifiers={(DOMAIN, device.id)},
-        name=device.name,
-        manufacturer=MANUFACTURER,
-        model=_MODEL_OVERRIDES.get(
+    fields: dict[str, Any] = {
+        "identifiers": {(DOMAIN, device.id)},
+        "name": device.name,
+        "manufacturer": MANUFACTURER,
+        "model": _MODEL_OVERRIDES.get(
             device.device_type, device.device_type.replace("_", " ").title()
         ),
-        serial_number=device.id,
-    )
+        "serial_number": device.id,
+    }
     # Video Edge channels and boxes have no Ajax hub parent. Their parser
     # deliberately uses their own id as `hub_id`, so linking them through that
     # id would make the HA device entry its own parent (#489).
-    if not is_hub and device.hub_id != device.id:
-        info.update(cast("DeviceInfo", via_device_fields(device.hub_id, via_device_id)))
+    if not is_hub_device(device) and device.hub_id != device.id:
+        fields.update(via_device_fields(device.hub_id, via_device_id))
     if rooms and device.room_id:
         room = _room_of(device, rooms) if isinstance(rooms, dict) else None
         if room is not None:
-            info["suggested_area"] = room.name
+            fields["suggested_area"] = room.name
     if firmware_version:
-        info["sw_version"] = firmware_version
-    return info
+        fields["sw_version"] = firmware_version
+    return fields
+
+
+def build_device_info(
+    device: Device,
+    rooms: Mapping[tuple[str, str], Room] | None = None,
+    *,
+    firmware_version: str | None = None,
+    via_device_id: str | None = None,
+) -> DeviceInfo:
+    """Build a HA DeviceInfo for an Ajax device (see `device_info_fields`)."""
+    return make_device_info(
+        **device_info_fields(
+            device, rooms, firmware_version=firmware_version, via_device_id=via_device_id
+        )
+    )
 
 
 def _room_of(device: Device, rooms: Mapping[tuple[str, str], Room]) -> Room | None:

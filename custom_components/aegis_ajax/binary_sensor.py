@@ -4,20 +4,23 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from custom_components.aegis_ajax.const import DOMAIN, MANUFACTURER, SIGNAL_NEW_DEVICE
 from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
 from custom_components.aegis_ajax.device_handlers import capabilities_for
-from custom_components.aegis_ajax.entity import build_device_info, via_device_fields
+from custom_components.aegis_ajax.entity import (
+    build_device_info,
+    make_device_info,
+    via_device_fields,
+)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -395,19 +398,13 @@ class AjaxKeyfobActiveSensor(CoordinatorEntity[AjaxCobrandedCoordinator], Binary
             # The entity's own name is the keyfob name; with has_entity_name the
             # device page lists it (e.g. "Front fob") under the "Keyfobs" device.
             self._attr_name = keyfob.name
-            info = DeviceInfo(
+            self._attr_device_info = make_device_info(
                 identifiers={(DOMAIN, f"{keyfob.hub_id}_keyfobs")},
                 translation_key="keyfobs",
                 manufacturer=MANUFACTURER,
                 model="SpaceControl keyfobs (experimental)",
+                **via_device_fields(keyfob.hub_id, coordinator.hub_registry_id(keyfob.hub_id)),
             )
-            info.update(
-                cast(
-                    "DeviceInfo",
-                    via_device_fields(keyfob.hub_id, coordinator.hub_registry_id(keyfob.hub_id)),
-                )
-            )
-            self._attr_device_info = info
 
     @property
     def available(self) -> bool:

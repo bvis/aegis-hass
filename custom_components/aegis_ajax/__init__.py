@@ -98,7 +98,7 @@ from custom_components.aegis_ajax.const import (  # noqa: E402
     LABELS,
 )
 from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator  # noqa: E402
-from custom_components.aegis_ajax.entity import build_device_info, is_hub_device  # noqa: E402
+from custom_components.aegis_ajax.entity import device_info_fields, is_hub_device  # noqa: E402
 from custom_components.aegis_ajax.repairs import (  # noqa: E402
     async_check_grpcio_version,
     async_check_pin_code_format,
@@ -1079,7 +1079,7 @@ def _async_register_hub_devices(
     for device in coordinator.devices.values():
         if is_hub_device(device):
             registry.async_get_or_create(
-                config_entry_id=entry.entry_id, **build_device_info(device, coordinator.rooms)
+                config_entry_id=entry.entry_id, **device_info_fields(device, coordinator.rooms)
             )
 
 
