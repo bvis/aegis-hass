@@ -5,12 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.36.1] - unreleased
+## [1.36.1] - 2026-12-17
 
 **No rush:** clears four warnings Home Assistant 2026.12 logs at every start. Install it whenever it suits you.
 
 ### Fixed
-- **No more `DeviceInfo` warnings on Home Assistant 2026.12 (#737).** Home Assistant now warns at every start that the integration changes device details the old way, which stops working in 2027.12. Devices keep the same names, areas, firmware and hub links. Reported by @skhakirov. **Requests to Ajax:** none.
+- **No more `DeviceInfo` warnings on Home Assistant 2026.12 (#737).** Home Assistant now warns at every start that the integration changes device details the old way, which stops working in 2027.12. Devices keep the same names, areas, firmware and hub links. Reported by @skhakirov.
 
 ## [1.36.0] - 2026-12-10
 
