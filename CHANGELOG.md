@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.36.2] - unreleased
+
+**No rush:** the hub's monitoring-station sensor now follows the hub in real time. Install it whenever it suits you.
+
+### Fixed
+- **The monitoring-station sensor only changed when the hub was read again (#739).** A change the hub reported while Home Assistant was running was stored where the sensor did not look, so it could stay off for hours after the station was back. The Wi-Fi signal level sensor had the same problem. Thanks @Shyrka973 for the report and for tracing it.
+
 ## [1.36.1] - 2026-12-17
 
 **No rush:** clears four warnings Home Assistant 2026.12 logs at every start. Install it whenever it suits you.

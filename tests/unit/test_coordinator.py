@@ -1926,6 +1926,25 @@ class TestStreamHandlers:
 
         assert coordinator.devices["d1"].statuses.get("co_detected") is True
 
+    @pytest.mark.parametrize(
+        ("status_name", "key", "value"),
+        [
+            ("monitoring", "monitoring_active", True),
+            ("wifi_signal_level_status", "wifi_signal_level", 3),
+            ("nfc", "nfc_enabled", False),
+        ],
+    )
+    def test_handle_status_update_writes_the_key_the_snapshot_uses(
+        self, status_name: str, key: str, value: object
+    ) -> None:
+        """#739: a live reading must land where the snapshot put it and entities read it."""
+        coordinator = self._make_coordinator_with_stream()
+        coordinator.devices["d1"] = _make_device("d1", statuses={key: not value})
+
+        coordinator._handle_status_update("d1", status_name, {"op": 2, "value": value})
+
+        assert coordinator.devices["d1"].statuses == {key: value}
+
     def test_handle_status_update_high_temp_maps_correctly(self) -> None:
         coordinator = self._make_coordinator_with_stream()
         coordinator.devices["d1"] = _make_device("d1")
