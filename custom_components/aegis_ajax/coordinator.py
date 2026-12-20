@@ -168,6 +168,10 @@ _STATUS_KEY_MAP: dict[str, str] = {
     "transmitter_status": "wire_input_alert",
     "smart_lock": "smart_lock_state",
     "lock_control_status": "smart_lock_state",
+    # Hub and device readings the snapshot stores under another name (#739).
+    "monitoring": "monitoring_active",
+    "wifi_signal_level_status": "wifi_signal_level",
+    "nfc": "nfc_enabled",
 }
 
 # Status oneof cases that mean the device's case/mounting is being tampered
