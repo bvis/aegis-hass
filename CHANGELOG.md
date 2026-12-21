@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **No rush:** the hub's monitoring-station sensor now follows the hub in real time. Install it whenever it suits you.
 
+### Added
+- **The diagnostics say which device an "Unknown" one is (#742).** For a device type or a reading the integration does not know yet, the diagnostics file now carries its number, which is what is needed to add it.
+
 ### Fixed
 - **The monitoring-station sensor only changed when the hub was read again (#739).** A change the hub reported while Home Assistant was running was stored where the sensor did not look, so it could stay off for hours after the station was back. The Wi-Fi signal level sensor had the same problem. Thanks @Shyrka973 for the report and for tracing it.
 

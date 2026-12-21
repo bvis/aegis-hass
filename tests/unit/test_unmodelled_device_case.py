@@ -135,3 +135,59 @@ class TestProbeReportsTheCaseNumber:
 
         assert result is None
         assert "unmodelled_case_numbers=[81]" in caplog.text
+
+
+def _case_bytes(field_number: int) -> bytes:
+    """An empty length-delimited field with this number, as it travels."""
+    tag = (field_number << 3) | 2
+    raw = bytearray()
+    while tag > 0x7F:
+        raw.append((tag & 0x7F) | 0x80)
+        tag >>= 7
+    raw.append(tag)
+    raw.append(0x00)
+    return bytes(raw)
+
+
+class TestFamilyOrReadingNewerThanOurDefinitions:
+    """#742: detectors showed up as "Unknown" with nothing in the diagnostics to
+    tell which family they were. The wire numbers are kept for the diagnostics."""
+
+    # No family or reading uses a number this high.
+    NEW = 9001
+
+    @staticmethod
+    def _light_device(*, family: int | None = None, reading: int | None = None) -> Message:
+        from v3.mobilegwsvc.commonmodels.space.device.light import light_device_pb2
+
+        light = light_device_pb2.LightDevice()
+        common = light.hub_device.common_device
+        common.profile.id = "AABBCCDD"
+        if family is None:
+            common.object_type.door_protect.SetInParent()
+        else:
+            common.object_type.MergeFromString(_case_bytes(family))
+        if reading is not None:
+            common.profile.statuses.add().MergeFromString(_case_bytes(reading))
+        return light
+
+    def test_an_unknown_family_keeps_its_number(self) -> None:
+        device = DevicesApi.parse_device(self._light_device(family=self.NEW))
+
+        assert device is not None
+        assert device.device_type == "unknown"
+        assert device.statuses["object_type_fields"] == [self.NEW]
+
+    def test_an_unknown_reading_keeps_its_number(self) -> None:
+        device = DevicesApi.parse_device(self._light_device(reading=self.NEW))
+
+        assert device is not None
+        assert device.device_type == "door_protect"
+        assert device.statuses["unmodelled_status_fields"] == [self.NEW]
+
+    def test_a_device_known_in_full_carries_neither_key(self) -> None:
+        device = DevicesApi.parse_device(self._light_device())
+
+        assert device is not None
+        assert "object_type_fields" not in device.statuses
+        assert "unmodelled_status_fields" not in device.statuses

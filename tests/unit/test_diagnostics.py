@@ -577,6 +577,26 @@ class TestAsyncGetConfigEntryDiagnostics:
         dev_info = result["devices"]["dev-1"]
         assert "video_edge_type" not in dev_info
         assert "video_sources" not in dev_info
+        assert "object_type_fields" not in dev_info
+        assert "unmodelled_status_fields" not in dev_info
+
+    @pytest.mark.asyncio
+    async def test_unknown_family_and_reading_numbers_are_dumped(self, entry: MagicMock) -> None:
+        # #742: the numbers are the only thing that names a family or a reading
+        # newer than our definitions, so the dump carries their values.
+        from dataclasses import replace
+
+        device = replace(
+            _make_device(did="new-1"),
+            statuses={"object_type_fields": [240], "unmodelled_status_fields": [88, 91]},
+        )
+        entry.runtime_data.devices = {"new-1": device}
+
+        result = await async_get_config_entry_diagnostics(MagicMock(), entry)
+
+        dev_info = result["devices"]["new-1"]
+        assert dev_info["object_type_fields"] == [240]
+        assert dev_info["unmodelled_status_fields"] == [88, 91]
 
     @pytest.mark.asyncio
     async def test_stream_tasks_count(self, entry: MagicMock) -> None:
