@@ -85,12 +85,13 @@ If it fails, the fix is one of two: lower our floor, or raise the minimum in
 `hacs.json` to a core whose pin satisfies it — and then the rest of the
 declarations below have to follow.
 
-Six declarations have to agree, and `tests/unit/test_supported_versions.py` fails if
+These declarations have to agree, and `tests/unit/test_supported_versions.py` fails if
 they drift: `hacs.json` (`homeassistant`), `pyproject.toml` (`requires-python`, the
-`homeassistant>=` dev floor, `tool.ruff.target-version`, `tool.mypy.python_version`),
-`Dockerfile.dev` (`ARG PYTHON_VERSION`) and `.github/workflows/ci.yml` (the test
-matrix). Lint and type-check run at the floor, so run `make check` inside the default
-`Dockerfile.dev` image — mypy cannot parse a 3.14-only core while targeting 3.13.
+`homeassistant>=` dev floor, `tool.ruff.target-version`), `Dockerfile.dev`
+(`ARG PYTHON_VERSION`) and `.github/workflows/ci.yml` (the test and type-check
+matrices). Lint runs at the floor. The type check runs on every tested Python, each
+against the core that interpreter installs, so mypy has no `python_version`: to
+check the newer one locally, build the image with `--build-arg PYTHON_VERSION=3.14`.
 Two CI jobs have no local equivalent in the pre-push hook: `proto-runtime-floor`
 and `ha-requirement-floors` (`scripts/check_ha_requirement_floors.py`, below).
 

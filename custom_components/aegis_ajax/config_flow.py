@@ -12,7 +12,6 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
-import voluptuous as vol
 from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
     ConfigEntry,
@@ -32,6 +31,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from custom_components.aegis_ajax._compat import vol
 from custom_components.aegis_ajax.api.client import AjaxGrpcClient, is_client_rejected
 from custom_components.aegis_ajax.api.session import (
     AjaxSession,

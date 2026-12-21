@@ -134,10 +134,15 @@ jobs:
 
   type-check:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # Each interpreter installs a different core (see the test job), and
+        # the newer one changes signatures the integration is checked against.
+        python-version: ["3.13", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build dev container
-        run: docker build -f Dockerfile.dev -t aegis-ajax-dev .
+        run: docker build -f Dockerfile.dev --build-arg PYTHON_VERSION=${{ matrix.python-version }} -t aegis-ajax-dev .
       - name: Run type checker
         run: docker run --rm aegis-ajax-dev mypy custom_components/aegis_ajax/ --ignore-missing-imports --exclude 'proto/'
 

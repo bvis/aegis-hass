@@ -77,7 +77,6 @@ select = ["E", "F", "W", "I", "N", "UP", "ANN", "B", "A", "SIM", "TCH"]
 ignore = []
 
 [tool.mypy]
-python_version = "3.13"
 strict = true
 warn_return_any = true
 warn_unused_configs = true
