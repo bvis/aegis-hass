@@ -327,6 +327,12 @@ DEFAULT_BYPASS_SWITCHES = BYPASS_SWITCHES_AUTO
 # `permission_denied` on the bypass command.
 BYPASS_REQUIRED_PERMISSION = "DEVICE_EDIT"
 
+# Diagnostics-only status keys (#742): the wire numbers of a device family, and
+# of the readings it sends, that our definitions do not name. No entity reads
+# them; the diagnostics dump them so a new family can be added from one file.
+OBJECT_TYPE_FIELDS_KEY = "object_type_fields"
+UNMODELLED_STATUS_FIELDS_KEY = "unmodelled_status_fields"
+
 # --- Siren settings entities (#310, #354) -------------------------------
 # Status keys under which the writable siren settings are surfaced by the
 # device parser. `number`/`select` create their entities from the presence of

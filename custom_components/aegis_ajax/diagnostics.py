@@ -13,7 +13,12 @@ from custom_components.aegis_ajax.api.models import (
     device_deactivation_kinds,
     is_device_deactivated,
 )
-from custom_components.aegis_ajax.const import CONF_BYPASS_SWITCHES, DEFAULT_BYPASS_SWITCHES
+from custom_components.aegis_ajax.const import (
+    CONF_BYPASS_SWITCHES,
+    DEFAULT_BYPASS_SWITCHES,
+    OBJECT_TYPE_FIELDS_KEY,
+    UNMODELLED_STATUS_FIELDS_KEY,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -177,6 +182,14 @@ async def async_get_config_entry_diagnostics(
                 # enums) so a diagnostics download confirms which data path a
                 # real device uses and in what units, before sensors are added.
                 **{k: v for k, v in d.statuses.items() if k.startswith("lq_")},
+                # A family or reading our definitions do not name yet (#742):
+                # the wire numbers are what identifies them. Keys absent on
+                # every device we already know in full.
+                **{
+                    k: d.statuses[k]
+                    for k in (OBJECT_TYPE_FIELDS_KEY, UNMODELLED_STATUS_FIELDS_KEY)
+                    if k in d.statuses
+                },
             }
             for did, d in coordinator.devices.items()
         },
