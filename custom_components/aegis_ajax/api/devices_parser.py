@@ -20,8 +20,10 @@ from custom_components.aegis_ajax.api.models import BatteryInfo, Device
 from custom_components.aegis_ajax.const import (
     DEACTIVATED_KEY,
     DEACTIVATION_STATUS_KEYS,
+    OBJECT_TYPE_FIELDS_KEY,
     SIREN_ALARM_DURATION_KEY,
     SIREN_VOLUME_LEVEL_KEY,
+    UNMODELLED_STATUS_FIELDS_KEY,
     DeviceState,
 )
 from custom_components.aegis_ajax.redaction import mask_text_runs
@@ -346,9 +348,11 @@ def _parse_battery(statuses: Any) -> BatteryInfo | None:  # noqa: ANN401
 
 def _parse_statuses(statuses: Any) -> dict[str, Any]:  # noqa: ANN401
     result: dict[str, Any] = {}
+    unmodelled: set[int] = set()
     for status in statuses:
         which = status.WhichOneof("status") if hasattr(status, "WhichOneof") else None
         if which is None:
+            unmodelled.update(unmodelled_device_case_numbers(status))
             continue
         if which == "door_opened":
             result["door_opened"] = True
@@ -506,6 +510,10 @@ def _parse_statuses(statuses: Any) -> dict[str, Any]:  # noqa: ANN401
             # what the switch's state binds to (#338).
             result[which] = True
             result[DEACTIVATED_KEY] = True
+    if unmodelled:
+        # Diagnostics only (#742): which readings a device sends that our
+        # definitions do not name yet.
+        result[UNMODELLED_STATUS_FIELDS_KEY] = sorted(unmodelled)
     return result
 
 
@@ -970,6 +978,10 @@ def _parse_hub_device(hub_dev: Any) -> Device | None:  # noqa: ANN401
 
     statuses = _parse_statuses(profile.statuses)
     statuses.update(_parse_spread_properties(hub_dev))
+    if device_type == "unknown":
+        # A family newer than our definitions (#742): its wire number is what
+        # names it, and the diagnostics are the only place a user can read it.
+        statuses[OBJECT_TYPE_FIELDS_KEY] = unmodelled_device_case_numbers(common.object_type)
 
     return Device(
         id=profile.id,
