@@ -115,10 +115,13 @@ def test_ruff_target_version_matches_requires_python() -> None:
     assert _pyproject()["tool"]["ruff"]["target-version"] == f"py{major}{minor}"
 
 
-def test_mypy_target_matches_requires_python() -> None:
-    """Type-check against the oldest supported interpreter, like the linter."""
-    major, minor = _requires_python_floor()
-    assert _pyproject()["tool"]["mypy"]["python_version"] == f"{major}.{minor}"
+def test_type_check_follows_the_interpreter_on_every_tested_python() -> None:
+    """Each interpreter installs a different core, and the newer one changes
+    signatures we are checked against: a pinned target would check only one."""
+    assert "python_version" not in _pyproject()["tool"]["mypy"]
+    workflow = yaml.safe_load(_CI.read_text())
+    type_check = workflow["jobs"]["type-check"]["strategy"]["matrix"]["python-version"]
+    assert type_check == workflow["jobs"]["test"]["strategy"]["matrix"]["python-version"]
 
 
 def test_ci_exercises_every_supported_python() -> None:

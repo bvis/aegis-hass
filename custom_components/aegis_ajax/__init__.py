@@ -6,7 +6,6 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
-import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import ServiceResponse, SupportsResponse, callback
@@ -18,6 +17,7 @@ from homeassistant.helpers.service import (
     async_register_platform_entity_service,
 )
 
+from custom_components.aegis_ajax._compat import vol
 from custom_components.aegis_ajax.card import async_register_card
 
 _LOGGER = logging.getLogger(__name__)

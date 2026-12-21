@@ -16,7 +16,6 @@ from __future__ import annotations
 import inspect
 from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
 from homeassistant.components.repairs import RepairsFlow
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.selector import (
@@ -26,6 +25,7 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.storage import Store
 
+from custom_components.aegis_ajax._compat import vol
 from custom_components.aegis_ajax.const import (
     DOMAIN,
     FCM_REJECTED_STORAGE_KEY,
@@ -488,7 +488,11 @@ class FcmCredentialsRepairFlow(RepairsFlow):
     def __init__(self, entry_id: str) -> None:
         self._entry_id = entry_id
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    # Newer cores give repair flows a result type of their own; this one is
+    # accepted by every core we check against.
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult[Any, Any]:
         if user_input is not None:
             entry = self.hass.config_entries.async_get_entry(self._entry_id)
             if entry is None:
