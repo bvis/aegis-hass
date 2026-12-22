@@ -996,7 +996,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AjaxCobrandedConfigEntry
         try:
             await _async_apply_labels(hass, entry)
         except Exception:
-            _LOGGER.debug("Auto-labeling skipped (labels API not available)")
+            _LOGGER.warning("Could not assign the Aegis labels", exc_info=True)
 
     _async_register_reload_listener(entry)
 
@@ -1021,21 +1021,28 @@ def _async_register_reload_listener(entry: ConfigEntry) -> None:
 _LABEL_RULES: dict[str, set[str]] = {
     "aegis_alarm": {"alarm_control_panel", "event"},
     "aegis_hub": {"update"},
-    "aegis_camera": {"camera", "button"},
+    "aegis_cameras": {"camera"},
 }
 
 _DEVICE_CLASS_LABELS: dict[str, str] = {
-    "door": "aegis_door",
-    "window": "aegis_door",
-    "garage_door": "aegis_door",
+    "door": "aegis_doors_windows",
+    "window": "aegis_doors_windows",
+    "garage_door": "aegis_doors_windows",
     "motion": "aegis_motion",
     "occupancy": "aegis_motion",
-    "battery": "aegis_battery",
+    "battery": "aegis_batteries",
     "temperature": "aegis_temperature",
     "tamper": "aegis_tamper",
     "connectivity": "aegis_connectivity",
     "plug": "aegis_connectivity",
     "power": "aegis_connectivity",
+}
+
+# Ids entities were given before #747. No label ever had them.
+_RENAMED_LABEL_IDS: dict[str, str] = {
+    "aegis_door": "aegis_doors_windows",
+    "aegis_camera": "aegis_cameras",
+    "aegis_battery": "aegis_batteries",
 }
 
 # Hub entities by translation_key: stable across renames and languages (#612).
@@ -1129,14 +1136,7 @@ async def _async_apply_labels(hass: HomeAssistant, entry: ConfigEntry) -> None:
     label_reg = lr.async_get(hass)
     entity_reg = er.async_get(hass)
 
-    # Ensure labels exist
-    for label_id, props in LABELS.items():
-        if not label_reg.async_get_label(label_id):
-            label_reg.async_create(
-                name=props["name"],
-                icon=props.get("icon"),
-                color=props.get("color"),
-            )
+    stale_ids = {old for old in _RENAMED_LABEL_IDS if not label_reg.async_get_label(old)}
 
     # Assign labels to our entities
     entries = er.async_entries_for_config_entry(entity_reg, entry.entry_id)
@@ -1159,12 +1159,24 @@ async def _async_apply_labels(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if entity_entry.translation_key in _HUB_TRANSLATION_KEYS:
             labels_to_add.add("aegis_hub")
 
-        # Apply labels (union with existing to preserve user labels)
-        if labels_to_add and not labels_to_add.issubset(entity_entry.labels):
-            entity_reg.async_update_entity(
-                entity_entry.entity_id,
-                labels=entity_entry.labels | labels_to_add,
-            )
+        # Rule 4: only the capture buttons. The intrusion blueprint presses every
+        # button with this label, and others sound a siren or restore the alarm.
+        if domain == "button" and entity_entry.translation_key == "capture_photo":
+            labels_to_add.add("aegis_cameras")
+
+        for label_id in labels_to_add:
+            if not label_reg.async_get_label(label_id):
+                props = LABELS[label_id]
+                label_reg.async_create(
+                    name=props["name"],
+                    icon=props.get("icon"),
+                    color=props.get("color"),
+                )
+
+        # Union with existing to preserve user labels
+        labels = (entity_entry.labels - stale_ids) | labels_to_add
+        if labels != entity_entry.labels:
+            entity_reg.async_update_entity(entity_entry.entity_id, labels=labels)
 
 
 # Written by _persist_session after a login; not a reason to reload (#609).

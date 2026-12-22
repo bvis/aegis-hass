@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.36.2] - unreleased
 
-**No rush:** the hub's monitoring-station sensor now follows the hub in real time, and the EN54 FireProtect (Heat/Smoke) detector is recognised. Install it whenever it suits you.
+**No rush:** the hub's monitoring-station sensor now follows the hub in real time, the EN54 FireProtect (Heat/Smoke) detector is recognised, and the empty Aegis labels get their entities. If you use the Intrusion Alarm + Capture or Low Battery blueprint without picking the entities yourself, re-import it after updating. Install it whenever it suits you.
 
 ### Added
 - **EN54 FireProtect (Heat/Smoke) Jeweller (#742).** It showed up as an "Unknown" device with no alarm sensors. It now has its name and the smoke and heat sensors the other FireProtect detectors get. Thanks @JPromi for the diagnostics.
@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **The monitoring-station sensor only changed when the hub was read again (#739).** A change the hub reported while Home Assistant was running was stored where the sensor did not look, so it could stay off for hours after the station was back. The Wi-Fi signal level sensor had the same problem. Thanks @Shyrka973 for the report and for tracing it.
+- **The Doors & Windows, Batteries and Cameras labels stayed empty (#747).** They now get their entities when Home Assistant starts, and so do entities added since the last start. A label is only created when something uses it. Thanks @kurtenweb for the report.
+- **Two blueprints found no entities on their own (#747).** Intrusion Alarm + Capture took no photos and Low Battery Weekly Summary listed nothing unless you had picked the entities by hand. Re-import both blueprints to get the fix. In your own templates, use `aegis_doors_windows`, `aegis_batteries` and `aegis_cameras`.
+- **The Cameras label only covers cameras and Capture photo buttons (#747).** It was also meant for every other button, such as the siren test and Restore after alarm, which the intrusion blueprint would have pressed.
 
 ## [1.36.1] - 2026-12-17
 

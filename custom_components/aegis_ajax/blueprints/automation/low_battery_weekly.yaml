@@ -9,7 +9,7 @@ blueprint:
       name: Battery Sensor Entities (optional override)
       description: >-
         Leave empty to auto-detect all Ajax battery sensors via the
-        aegis_battery label. Provide a manual list here to override.
+        aegis_batteries label. Provide a manual list here to override.
       default: []
       selector:
         entity:
@@ -64,7 +64,7 @@ variables:
   sensors_input: !input battery_sensors
   sensors: >-
     {{ sensors_input if sensors_input | length > 0
-       else label_entities('aegis_battery') | list }}
+       else label_entities('aegis_batteries') | list }}
   battery_threshold: !input threshold
   target_day: !input send_day
 

@@ -20,7 +20,7 @@
 # 1. ALARM TRIGGERED — Critical push + camera capture
 # ─────────────────────────────────────────────────────────────────────────────
 # TIP: Instead of listing camera buttons manually, use label_entities:
-#   entity_id: "{{ label_entities('aegis_camera') | select('match', 'button\\\\.') | list }}"
+#   entity_id: "{{ label_entities('aegis_cameras') | select('match', 'button\\\\.') | list }}"
 - id: ajax_alarm_triggered
   alias: "Alarm — System triggered"
   description: "Alert and capture photos when the alarm is triggered"
@@ -34,7 +34,7 @@
   actions:
     - action: button.press
       target:
-        entity_id: "{{ label_entities('aegis_camera') | select('match', 'button\\\\.') | list }}"
+        entity_id: "{{ label_entities('aegis_cameras') | select('match', 'button\\\\.') | list }}"
     - action: notify.mobile_app_user
       data:
         title: "ALARM TRIGGERED!"
@@ -143,14 +143,15 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # 5. LOW BATTERY on any device
 # ─────────────────────────────────────────────────────────────────────────────
-# TIP: Use label_entities('aegis_battery') to auto-detect all battery sensors
-#   instead of maintaining a manual list. New devices are included automatically.
+# List your battery sensors: a trigger does not accept a template here.
 - id: ajax_low_battery
   alias: "Alarm — Low battery"
   description: "Alert when any Ajax device battery drops below 15%"
   triggers:
     - trigger: numeric_state
-      entity_id: "{{ label_entities('aegis_battery') | list }}"
+      entity_id:
+        - sensor.main_door_battery
+        - sensor.hallway_motion_battery
       below: 15
   actions:
     - action: notify.mobile_app_user
@@ -169,7 +170,9 @@
   description: "Critical alert when any device battery is below 5%"
   triggers:
     - trigger: numeric_state
-      entity_id: "{{ label_entities('aegis_battery') | list }}"
+      entity_id:
+        - sensor.main_door_battery
+        - sensor.hallway_motion_battery
       below: 5
   actions:
     - action: notify.mobile_app_user
@@ -188,13 +191,15 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # 7. DOOR/WINDOW LEFT OPEN too long
 # ─────────────────────────────────────────────────────────────────────────────
-# TIP: Use label_entities('aegis_door') to auto-detect all door/window sensors.
+# List your door/window sensors: a trigger does not accept a template here.
 - id: ajax_door_left_open
   alias: "Alarm — Door/window open too long"
   description: "Alert when a door or window has been open for more than 10 minutes"
   triggers:
     - trigger: state
-      entity_id: "{{ label_entities('aegis_door') | list }}"
+      entity_id:
+        - binary_sensor.main_door_door
+        - binary_sensor.kitchen_window_door
       not_from:
         - "unavailable"
         - "unknown"
@@ -228,10 +233,10 @@
       entity_id: alarm_control_panel.my_hub
       state: "armed_away"
   actions:
-    # TIP: Auto-detect capture buttons via aegis_camera label
+    # TIP: Auto-detect capture buttons via aegis_cameras label
     - action: button.press
       target:
-        entity_id: "{{ label_entities('aegis_camera') | select('match', 'button\\\\.') | list }}"
+        entity_id: "{{ label_entities('aegis_cameras') | select('match', 'button\\\\.') | list }}"
     - action: notify.mobile_app_user
       data:
         title: "ALERT — Main door opened!"
@@ -251,13 +256,15 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # 9. TAMPER ALERT on any device
 # ─────────────────────────────────────────────────────────────────────────────
-# TIP: Use label_entities('aegis_tamper') to auto-detect all tamper sensors.
+# List your tamper sensors: a trigger does not accept a template here.
 - id: ajax_tamper_alert
   alias: "Alarm — Tamper detected"
   description: "Alert when tamper is detected on any Ajax device"
   triggers:
     - trigger: state
-      entity_id: "{{ label_entities('aegis_tamper') | list }}"
+      entity_id:
+        - binary_sensor.main_door_tamper
+        - binary_sensor.hallway_motion_tamper
       not_from:
         - "unavailable"
         - "unknown"
@@ -392,13 +399,15 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # 14. TEMPERATURE ANOMALY (high)
 # ─────────────────────────────────────────────────────────────────────────────
-# TIP: Use label_entities('aegis_temperature') to auto-detect all temp sensors.
+# List your temp sensors: a trigger does not accept a template here.
 - id: ajax_temperature_high
   alias: "Alarm — High temperature"
   description: "Alert when any sensor detects temperature above 40C"
   triggers:
     - trigger: numeric_state
-      entity_id: "{{ label_entities('aegis_temperature') | list }}"
+      entity_id:
+        - sensor.main_door_temperature
+        - sensor.hallway_motion_temperature
       above: 40
   actions:
     - action: notify.mobile_app_user
@@ -424,7 +433,9 @@
   description: "Alert when temperature drops below 5C (possible heating failure or break-in)"
   triggers:
     - trigger: numeric_state
-      entity_id: "{{ label_entities('aegis_temperature') | list }}"
+      entity_id:
+        - sensor.main_door_temperature
+        - sensor.hallway_motion_temperature
       below: 5
   actions:
     - action: notify.mobile_app_user
@@ -514,13 +525,15 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # 19. SENSOR OFFLINE — any device loses connectivity
 # ─────────────────────────────────────────────────────────────────────────────
-# TIP: Use label_entities('aegis_connectivity') to auto-detect all connectivity sensors.
+# List your connectivity sensors: a trigger does not accept a template here.
 - id: ajax_sensor_offline
   alias: "Alarm — Sensor offline"
   description: "Alert when any Ajax sensor goes offline"
   triggers:
     - trigger: state
-      entity_id: "{{ label_entities('aegis_connectivity') | list }}"
+      entity_id:
+        - binary_sensor.main_door_connectivity
+        - binary_sensor.hallway_motion_connectivity
       not_from:
         - "unavailable"
         - "unknown"
@@ -574,7 +587,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # 21. REMINDER: Check open doors/windows before arming at night
 # ─────────────────────────────────────────────────────────────────────────────
-# Uses label_entities('aegis_door') to auto-detect all door/window sensors.
+# Uses label_entities('aegis_doors_windows') to auto-detect all door/window sensors.
 # New devices added to the integration are included automatically.
 - id: ajax_open_check_before_night
   alias: "Alarm — Open doors reminder at night"
@@ -585,7 +598,7 @@
   conditions:
     - condition: template
       value_template: >-
-        {{ label_entities('aegis_door')
+        {{ label_entities('aegis_doors_windows')
            | select('is_state', 'on') | list | length > 0 }}
   actions:
     - action: notify.mobile_app_user
@@ -593,7 +606,7 @@
         title: "Reminder — Open doors"
         message: >-
           Before going to bed, check:
-          {% for entity in label_entities('aegis_door') %}
+          {% for entity in label_entities('aegis_doors_windows') %}
           {% if is_state(entity, 'on') %}
           - {{ state_attr(entity, 'friendly_name') }}: OPEN
           {% endif %}
@@ -646,10 +659,10 @@
       to: "alarm"
   action:
     - parallel:
-        # Auto-detect all capture buttons via aegis_camera label
+        # Auto-detect all capture buttons via aegis_cameras label
         - action: button.press
           target:
-            entity_id: "{{ label_entities('aegis_camera') | select('match', 'button\\\\.') | list }}"
+            entity_id: "{{ label_entities('aegis_cameras') | select('match', 'button\\\\.') | list }}"
         - action: notify.mobile_app_user
           data:
             title: "INTRUSION ALARM"
