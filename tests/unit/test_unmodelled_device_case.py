@@ -178,6 +178,14 @@ class TestFamilyOrReadingNewerThanOurDefinitions:
         assert device.device_type == "unknown"
         assert device.statuses["object_type_fields"] == [self.NEW]
 
+    def test_the_en54_heat_smoke_detector_is_a_known_family(self) -> None:
+        # The number JPromi's 26 "Unknown" detectors carried in #742.
+        device = DevicesApi.parse_device(self._light_device(family=256))
+
+        assert device is not None
+        assert device.device_type == "en54_hs"
+        assert "object_type_fields" not in device.statuses
+
     def test_an_unknown_reading_keeps_its_number(self) -> None:
         device = DevicesApi.parse_device(self._light_device(reading=self.NEW))
 

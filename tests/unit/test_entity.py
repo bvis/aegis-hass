@@ -160,6 +160,10 @@ class TestBuildDeviceInfo:
         info = build_device_info(_make_device(device_type="motion_protect_outdoor"))
         assert info["model"] == "Motion Protect Outdoor"
 
+    def test_en54_heat_smoke_detector_shows_its_product_name(self) -> None:
+        info = build_device_info(_make_device(device_type="en54_hs"))
+        assert info["model"] == "EN54 FireProtect (Heat/Smoke) Jeweller"
+
     def test_sw_version_set_from_firmware_version(self) -> None:
         info = build_device_info(
             _make_device(device_type="hub_two_4g", device_id="HUB7"),

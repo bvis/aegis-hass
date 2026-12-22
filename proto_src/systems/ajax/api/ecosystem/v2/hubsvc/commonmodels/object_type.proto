@@ -225,6 +225,7 @@ message En54H {}
 message En54HV {}
 message En54HA {}
 message En54HsVa {}
+message En54HS {}
 message En54S {}
 message En54SA {}
 message En54SV {}
@@ -476,5 +477,6 @@ message ObjectType {
     SmartLockYale smart_lock_yale = 249;
     KeypadTouchscreenG3 keypad_touchscreen_g3 = 250;
     RangeExtender2Fire range_extender_2_fire = 251;
+    En54HS en54_hs = 256;
   }
 }
