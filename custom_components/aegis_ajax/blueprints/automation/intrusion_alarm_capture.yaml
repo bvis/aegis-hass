@@ -22,7 +22,7 @@ blueprint:
       name: Camera Capture Buttons (optional override)
       description: >-
         Leave empty to auto-detect all Ajax capture buttons via the
-        aegis_camera label (filtered to button. entities). Provide a
+        aegis_cameras label (filtered to button. entities). Provide a
         manual list here to override.
       default: []
       selector:
@@ -50,7 +50,7 @@ variables:
   buttons_input: !input camera_buttons
   capture_buttons: >-
     {{ buttons_input if buttons_input | length > 0
-       else label_entities('aegis_camera')
+       else label_entities('aegis_cameras')
             | select('match', 'button\\.') | list }}
 
 triggers:

@@ -32,8 +32,10 @@ MANUFACTURER = "Ajax Systems"
 
 # Labels for automatic entity categorization
 LABEL_PREFIX = "aegis"
+# The keys are the ids Home Assistant generates from the names, so a name can't
+# change without its key (#747).
 LABELS: dict[str, dict[str, str]] = {
-    "aegis_door": {
+    "aegis_doors_windows": {
         "name": "Aegis: Doors & Windows",
         "icon": "mdi:door",
         "color": "#1E88E5",
@@ -43,12 +45,12 @@ LABELS: dict[str, dict[str, str]] = {
         "icon": "mdi:motion-sensor",
         "color": "#FB8C00",
     },
-    "aegis_camera": {
+    "aegis_cameras": {
         "name": "Aegis: Cameras",
         "icon": "mdi:cctv",
         "color": "#8E24AA",
     },
-    "aegis_battery": {
+    "aegis_batteries": {
         "name": "Aegis: Batteries",
         "icon": "mdi:battery",
         "color": "#43A047",

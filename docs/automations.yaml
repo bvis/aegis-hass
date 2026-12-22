@@ -20,7 +20,7 @@
 # 1. ALARM TRIGGERED — Critical push + camera capture
 # ─────────────────────────────────────────────────────────────────────────────
 # TIP: Instead of listing camera buttons manually, use label_entities:
-#   entity_id: "{{ label_entities('aegis_camera') | select('match', 'button\\\\.') | list }}"
+#   entity_id: "{{ label_entities('aegis_cameras') | select('match', 'button\\\\.') | list }}"
 - id: ajax_alarm_triggered
   alias: "Alarm — System triggered"
   description: "Alert and capture photos when the alarm is triggered"
@@ -34,7 +34,7 @@
   actions:
     - action: button.press
       target:
-        entity_id: "{{ label_entities('aegis_camera') | select('match', 'button\\\\.') | list }}"
+        entity_id: "{{ label_entities('aegis_cameras') | select('match', 'button\\\\.') | list }}"
     - action: notify.mobile_app_user
       data:
         title: "ALARM TRIGGERED!"
@@ -143,14 +143,14 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # 5. LOW BATTERY on any device
 # ─────────────────────────────────────────────────────────────────────────────
-# TIP: Use label_entities('aegis_battery') to auto-detect all battery sensors
+# TIP: Use label_entities('aegis_batteries') to auto-detect all battery sensors
 #   instead of maintaining a manual list. New devices are included automatically.
 - id: ajax_low_battery
   alias: "Alarm — Low battery"
   description: "Alert when any Ajax device battery drops below 15%"
   triggers:
     - trigger: numeric_state
-      entity_id: "{{ label_entities('aegis_battery') | list }}"
+      entity_id: "{{ label_entities('aegis_batteries') | list }}"
       below: 15
   actions:
     - action: notify.mobile_app_user
@@ -169,7 +169,7 @@
   description: "Critical alert when any device battery is below 5%"
   triggers:
     - trigger: numeric_state
-      entity_id: "{{ label_entities('aegis_battery') | list }}"
+      entity_id: "{{ label_entities('aegis_batteries') | list }}"
       below: 5
   actions:
     - action: notify.mobile_app_user
@@ -188,13 +188,13 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # 7. DOOR/WINDOW LEFT OPEN too long
 # ─────────────────────────────────────────────────────────────────────────────
-# TIP: Use label_entities('aegis_door') to auto-detect all door/window sensors.
+# TIP: Use label_entities('aegis_doors_windows') to auto-detect all door/window sensors.
 - id: ajax_door_left_open
   alias: "Alarm — Door/window open too long"
   description: "Alert when a door or window has been open for more than 10 minutes"
   triggers:
     - trigger: state
-      entity_id: "{{ label_entities('aegis_door') | list }}"
+      entity_id: "{{ label_entities('aegis_doors_windows') | list }}"
       not_from:
         - "unavailable"
         - "unknown"
@@ -228,10 +228,10 @@
       entity_id: alarm_control_panel.my_hub
       state: "armed_away"
   actions:
-    # TIP: Auto-detect capture buttons via aegis_camera label
+    # TIP: Auto-detect capture buttons via aegis_cameras label
     - action: button.press
       target:
-        entity_id: "{{ label_entities('aegis_camera') | select('match', 'button\\\\.') | list }}"
+        entity_id: "{{ label_entities('aegis_cameras') | select('match', 'button\\\\.') | list }}"
     - action: notify.mobile_app_user
       data:
         title: "ALERT — Main door opened!"
@@ -574,7 +574,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # 21. REMINDER: Check open doors/windows before arming at night
 # ─────────────────────────────────────────────────────────────────────────────
-# Uses label_entities('aegis_door') to auto-detect all door/window sensors.
+# Uses label_entities('aegis_doors_windows') to auto-detect all door/window sensors.
 # New devices added to the integration are included automatically.
 - id: ajax_open_check_before_night
   alias: "Alarm — Open doors reminder at night"
@@ -585,7 +585,7 @@
   conditions:
     - condition: template
       value_template: >-
-        {{ label_entities('aegis_door')
+        {{ label_entities('aegis_doors_windows')
            | select('is_state', 'on') | list | length > 0 }}
   actions:
     - action: notify.mobile_app_user
@@ -593,7 +593,7 @@
         title: "Reminder — Open doors"
         message: >-
           Before going to bed, check:
-          {% for entity in label_entities('aegis_door') %}
+          {% for entity in label_entities('aegis_doors_windows') %}
           {% if is_state(entity, 'on') %}
           - {{ state_attr(entity, 'friendly_name') }}: OPEN
           {% endif %}
@@ -646,10 +646,10 @@
       to: "alarm"
   action:
     - parallel:
-        # Auto-detect all capture buttons via aegis_camera label
+        # Auto-detect all capture buttons via aegis_cameras label
         - action: button.press
           target:
-            entity_id: "{{ label_entities('aegis_camera') | select('match', 'button\\\\.') | list }}"
+            entity_id: "{{ label_entities('aegis_cameras') | select('match', 'button\\\\.') | list }}"
         - action: notify.mobile_app_user
           data:
             title: "INTRUSION ALARM"
