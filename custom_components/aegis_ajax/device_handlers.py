@@ -289,6 +289,11 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
         ("fire_protect_two_hc_ac",),
         ("co_detected", "high_temperature", "tamper"),
     ),
+    # EN54 FireProtect (Heat/Smoke) Jeweller (#742)
+    StaticDeviceHandler(
+        ("en54_hs",),
+        ("smoke_detected", "high_temperature", "tamper"),
+    ),
     # LeakProtect
     StaticDeviceHandler(
         ("leak_protect",),

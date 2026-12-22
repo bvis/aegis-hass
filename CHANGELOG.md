@@ -7,9 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.36.2] - unreleased
 
-**No rush:** the hub's monitoring-station sensor now follows the hub in real time. Install it whenever it suits you.
+**No rush:** the hub's monitoring-station sensor now follows the hub in real time, and the EN54 FireProtect (Heat/Smoke) detector is recognised. Install it whenever it suits you.
 
 ### Added
+- **EN54 FireProtect (Heat/Smoke) Jeweller (#742).** It showed up as an "Unknown" device with no alarm sensors. It now has its name and the smoke and heat sensors the other FireProtect detectors get. Thanks @JPromi for the diagnostics.
 - **The diagnostics say which device an "Unknown" one is (#742).** For a device type or a reading the integration does not know yet, the diagnostics file now carries its number, which is what is needed to add it.
 
 ### Fixed

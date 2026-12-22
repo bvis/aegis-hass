@@ -87,9 +87,11 @@ def async_get_registered_device(
 
 
 # device_type → model display overrides for names `.title()` mangles
-# (acronyms). Everything else keeps the generic title-cased fallback.
+# (acronyms, or a family name that says little: "En54 Hs"). Everything else
+# keeps the generic title-cased fallback.
 _MODEL_OVERRIDES: dict[str, str] = {
     "video_edge_nvr": "Video Edge NVR",
+    "en54_hs": "EN54 FireProtect (Heat/Smoke) Jeweller",
 }
 
 
