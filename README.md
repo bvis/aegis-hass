@@ -168,12 +168,14 @@ Two things reduce the risk:
 1. **Give Home Assistant its own Ajax account, with only the permissions it needs.** Use a non-admin user, as
    recommended above. Remove its photo and video access if you don't use it, and its permission to arm and
    disarm if you only want to see the alarm state. Ajax enforces these limits, so nothing in
-   Home Assistant can get around them.
+   Home Assistant can get around them. They apply per account: if you also add
+   [commands-only accounts](#several-people-one-space-commands-only-accounts), check the permissions of each one.
 2. **Install only the third-party integrations you need, from authors you trust.** Remove the ones you
    no longer use, and keep the rest and Home Assistant itself up to date.
 
-If you think your Home Assistant has been compromised, remove that account from your space in the
-Ajax app. Your own account keeps working.
+If you think your Home Assistant has been compromised, remove its account from your space in the Ajax app;
+your own account keeps working. If you had added people's personal accounts as commands-only, each of them
+should also change their Ajax password and close their other sessions in the app.
 
 ### Several people, one space (commands-only accounts)
 
