@@ -11,6 +11,8 @@
 
 > **Disclaimer**: This is an **unofficial** third-party integration and is not affiliated with, endorsed by, or supported by Ajax Systems. Use at your own risk. This integration communicates with Ajax Systems servers using the same protocol as the official mobile app. Ajax Systems may change their API at any time, which could break this integration without notice.
 
+> **Before you install**: Aegis gives Home Assistant access to your alarm, so be careful with what else you install there. See [Keeping your alarm safe](#keeping-your-alarm-safe).
+
 **Aegis** is a Home Assistant custom integration for **Ajax Security Systems** — works with any co-branded Ajax app (Protegim, ADT, G4S, and many more).
 
 Communicates via **gRPC** (the same protocol the official mobile app uses). No Enterprise API key required — just your regular account credentials.
@@ -154,6 +156,24 @@ untick stop updating; delete them from their device page.
 > integration re-reads the device a few seconds after every bypass write and logs
 > a warning when the panel disagrees, so the switch never shows a state the
 > hardware isn't in.
+
+### Keeping your alarm safe
+
+Home Assistant runs all its integrations together, with nothing separating one from another. A malicious
+integration could read the Ajax login that Aegis uses, or disarm the alarm through Home Assistant, even if
+you set a PIN. This is how Home Assistant works, and it applies to every integration that holds a login.
+
+Two things reduce the risk:
+
+1. **Give Home Assistant its own Ajax account, with only the permissions it needs.** Use a non-admin user, as
+   recommended above. Remove its photo and video access if you don't use it, and its permission to arm and
+   disarm if you only want to see the alarm state. Ajax enforces these limits, so nothing in
+   Home Assistant can get around them.
+2. **Install only the third-party integrations you need, from authors you trust.** Remove the ones you
+   no longer use, and keep the rest and Home Assistant itself up to date.
+
+If you think your Home Assistant has been compromised, remove that account from your space in the
+Ajax app. Your own account keeps working.
 
 ### Several people, one space (commands-only accounts)
 
