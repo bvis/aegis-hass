@@ -159,23 +159,14 @@ untick stop updating; delete them from their device page.
 
 ### Keeping your alarm safe
 
-Home Assistant runs all its integrations together, with nothing separating one from another. A malicious
-integration could read the Ajax login that Aegis uses, or disarm the alarm through Home Assistant, even if
-you set a PIN. This is how Home Assistant works, and it applies to every integration that holds a login.
+Home Assistant runs all its integrations together, with nothing separating one from another. A malicious integration could read the Ajax login that Aegis uses, or disarm the alarm through Home Assistant, even if you set a PIN. This is how Home Assistant works, and it applies to every integration that holds a login.
 
 Two things reduce the risk:
 
-1. **Give Home Assistant its own Ajax account, with only the permissions it needs.** Use a non-admin user, as
-   recommended above. Remove its photo and video access if you don't use it, and its permission to arm and
-   disarm if you only want to see the alarm state. Ajax enforces these limits, so nothing in
-   Home Assistant can get around them. They apply per account: if you also add
-   [commands-only accounts](#several-people-one-space-commands-only-accounts), check the permissions of each one.
-2. **Install only the third-party integrations you need, from authors you trust.** Remove the ones you
-   no longer use, and keep the rest and Home Assistant itself up to date.
+1. **Give Home Assistant its own Ajax account, with only the permissions it needs.** Use a non-admin user, as recommended above. Remove its photo and video access if you don't use it, and its permission to arm and disarm if you only want to see the alarm state. Ajax enforces these limits, so nothing in Home Assistant can get around them. They apply per account: if you also add [commands-only accounts](#several-people-one-space-commands-only-accounts), check the permissions of each one.
+2. **Install only the third-party integrations you need, from authors you trust.** Remove the ones you no longer use, and keep the rest and Home Assistant itself up to date.
 
-If you think your Home Assistant has been compromised, remove its account from your space in the Ajax app;
-your own account keeps working. If you had added people's personal accounts as commands-only, each of them
-should also change their Ajax password and close their other sessions in the app.
+If you think your Home Assistant has been compromised, remove its account from your space in the Ajax app; your own account keeps working. If you had added people's personal accounts as commands-only, each of them should also change their Ajax password and close their other sessions in the app.
 
 ### Several people, one space (commands-only accounts)
 
