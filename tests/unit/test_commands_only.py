@@ -288,9 +288,12 @@ async def test_a_command_is_only_sent_again_once_and_only_for_the_session() -> N
 async def test_a_refused_renewal_asks_the_user_to_log_in() -> None:
     coordinator = _commands_only_coordinator()
     coordinator._client.login = AsyncMock(side_effect=InvalidCredentialsError("bad"))
+    coordinator.update_interval = None
     with patch(_SECURITY_STUB, return_value=_security_stub("new")):
         for _ in range(2):
             with pytest.raises(ConfigEntryAuthFailed):
                 await coordinator.security_api.disarm("space-1")
     coordinator._client.login.assert_awaited_once()
     coordinator.config_entry.async_start_reauth.assert_called_with(coordinator.hass)
+    # It has no poll of its own, and must not get one.
+    assert coordinator.update_interval is None

@@ -1470,7 +1470,9 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._reauth_required = isinstance(
                 err, (TwoFactorRequiredError, InvalidCredentialsError)
             )
-            self.update_interval = _REFUSED_LOGIN_RETRY
+            if not self._commands_only:
+                # A commands-only account has no poll to slow down.
+                self.update_interval = _REFUSED_LOGIN_RETRY
             self._login_retry_at = time.monotonic() + _REFUSED_LOGIN_RETRY.total_seconds()
             _LOGGER.error("Ajax refused the login (%s) — triggering reauth.", err)
             raise ConfigEntryAuthFailed(str(err)) from err
