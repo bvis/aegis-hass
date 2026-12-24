@@ -3010,6 +3010,16 @@ class TestCachedSnapshotStart:
         # Fresh snapshot is persisted so the next restart can warm-start
         coordinator._devices_cache.async_save.assert_awaited_once_with(coordinator.devices)
 
+    async def test_a_refused_device_list_does_not_stop_the_first_start(self) -> None:
+        """Failing setup would repeat the whole start against Ajax every minute."""
+        coordinator = self._coordinator_with_cache(cached=None)
+        coordinator._devices_api.get_devices_snapshot.side_effect = RuntimeError("refused")
+
+        await coordinator._async_update_data()
+
+        assert coordinator.devices == {}
+        coordinator._start_device_streams.assert_awaited_once()
+
     @pytest.mark.asyncio
     async def test_stream_snapshot_callback_persists_cache(self) -> None:
         # When the device stream delivers its initial snapshot via

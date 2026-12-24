@@ -195,7 +195,7 @@ class AjaxGrpcClient:
         self._channel = self._open_channel()
         _LOGGER.debug("gRPC channel opened to %s:%s", self._host, self._port)
 
-    async def reconnect_channel(self) -> None:
+    async def reconnect_channel(self, failed: grpc.aio.Channel | None = None) -> None:
         """Tear down the current gRPC channel and open a fresh one.
 
         Used by long-lived consumers (the device stream) when the channel
@@ -208,9 +208,12 @@ class AjaxGrpcClient:
         fetch the channel via `_get_channel()` at call time, so they
         transparently pick up the new one on their next call. The lock
         keeps a stream reconnect and a concurrent poll failure from
-        recreating the channel twice.
+        recreating the channel twice, and `failed` (the channel the caller
+        saw fail) skips the work when another caller already replaced it.
         """
         async with self._reconnect_lock:
+            if failed is not None and self._channel is not failed:
+                return
             old = self._channel
             if old is not None:
                 try:

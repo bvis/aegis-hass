@@ -2017,7 +2017,13 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             initial_devices: dict[str, Device] = {}
             for space_id in self.spaces:
-                space_devices = await self._devices_api.get_devices_snapshot(space_id)
+                try:
+                    space_devices = await self._devices_api.get_devices_snapshot(space_id)
+                except RuntimeError as err:
+                    # Refused, not unreachable: retrying the whole setup would
+                    # ask far more. The stream brings these devices when it can.
+                    _LOGGER.warning("Space %s starts without its devices: %s", space_id, err)
+                    continue
                 for device in space_devices:
                     initial_devices[device.id] = device
             self.devices = initial_devices

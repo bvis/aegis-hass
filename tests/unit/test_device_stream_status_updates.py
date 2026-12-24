@@ -6,6 +6,7 @@ wrong label or attached to the wrong device cannot pass.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
@@ -135,3 +136,20 @@ def test_readings_switched_off_are_reported_as_off() -> None:
 
 def test_the_update_type_is_passed_on() -> None:
     assert _handle(_set("temperature.value", 21), op=1)[2] == {"op": 1, "value": 21}
+
+
+def test_a_partial_life_quality_update_carries_only_its_reading() -> None:
+    assert _handle(_set("life_quality.actual_temperature", 21))[2] == {
+        "op": _UPDATE,
+        "values": {"temperature": 21},
+    }
+
+
+def test_an_update_kind_we_do_not_handle_is_named_in_the_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    update = response_pb2.StreamLightDevicesResponse.Success.Update()
+    update.state_update.state = 9
+    with caplog.at_level(logging.DEBUG):
+        DevicesApi(MagicMock())._handle_update(update, MagicMock(), MagicMock())
+    assert "Unhandled device update kind: state_update" in caplog.text

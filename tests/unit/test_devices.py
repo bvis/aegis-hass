@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
+import logging
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Generator
 
+import grpc
 import pytest
+from v3.mobilegwsvc.service.stream_light_devices import endpoint_pb2_grpc, response_pb2
 
+from custom_components.aegis_ajax.api.client import AjaxGrpcClient
 from custom_components.aegis_ajax.api.devices import (
     DevicesApi,
     _decode_proto_wire_shape,
@@ -3083,20 +3089,22 @@ class TestGetDevicesSnapshot:
         mock_request_pb2 = MagicMock()
         mock_grpc_module = MagicMock(StreamLightDevicesServiceStub=mock_stub_class)
 
-        with patch.dict(
-            "sys.modules",
-            {
-                "v3.mobilegwsvc.service.stream_light_devices.endpoint_pb2_grpc": mock_grpc_module,
-                "v3.mobilegwsvc.service.stream_light_devices.request_pb2": mock_request_pb2,
-                "v3.mobilegwsvc.service.stream_light_devices": MagicMock(
-                    endpoint_pb2_grpc=mock_grpc_module,
-                    request_pb2=mock_request_pb2,
-                ),
-            },
+        package = "v3.mobilegwsvc.service.stream_light_devices"
+        with (
+            patch.dict(
+                "sys.modules",
+                {
+                    f"{package}.endpoint_pb2_grpc": mock_grpc_module,
+                    f"{package}.request_pb2": mock_request_pb2,
+                    package: MagicMock(
+                        endpoint_pb2_grpc=mock_grpc_module,
+                        request_pb2=mock_request_pb2,
+                    ),
+                },
+            ),
+            pytest.raises(RuntimeError, match="refused"),
         ):
-            devices = await api.get_devices_snapshot("space-1")
-
-        assert devices == []
+            await api.get_devices_snapshot("space-1")
 
     @pytest.mark.asyncio
     async def test_get_devices_snapshot_update_message_ignored(self) -> None:
@@ -4426,6 +4434,102 @@ class TestDeviceStreamReconnect:
                 await task
 
         client.reconnect_channel.assert_awaited_once()
+
+
+class _StreamServer(endpoint_pb2_grpc.StreamLightDevicesServiceServicer):
+    """Two healthy streams; the first call for space-1 ends in `status` on request."""
+
+    def __init__(self, status: grpc.StatusCode) -> None:
+        self.calls: collections.Counter[str] = collections.Counter()
+        self._status = status
+        self.fail = asyncio.Event()
+
+    async def execute(self, request: Any, context: Any) -> AsyncGenerator[Any]:  # noqa: ANN401
+        self.calls[request.space_id] += 1
+        message = response_pb2.StreamLightDevicesResponse()
+        message.success.snapshot.SetInParent()
+        yield message
+        if request.space_id == "space-1" and self.calls["space-1"] == 1:
+            await self.fail.wait()
+            await context.abort(self._status, "test")
+        await asyncio.Event().wait()
+
+
+class TestStreamsSharingAChannel:
+    """Every space's stream runs on one gRPC channel. Uses a real local server:
+    the cancellation comes from grpc closing the channel, a mock would hide it."""
+
+    @pytest.fixture(autouse=True)
+    def _allow_grpc_thread(self, socket_enabled: None) -> Generator[None]:
+        # grpc.aio keeps one polling thread per process, which the Home Assistant
+        # plugin reports as leaked.
+        before = set(threading.enumerate())
+        yield
+        for thread in set(threading.enumerate()) - before:
+            thread.name = f"waitpid-{thread.name}"
+
+    @pytest.mark.parametrize(
+        ("status", "sibling_calls"),
+        [
+            # The channel is replaced, and the other space comes back on the new one.
+            (grpc.StatusCode.UNAVAILABLE, 2),
+            # Ajax answered: the channel works, so the other space is left alone.
+            (grpc.StatusCode.PERMISSION_DENIED, 1),
+        ],
+    )
+    async def test_one_stream_failing_does_not_end_the_others(
+        self, status: grpc.StatusCode, sibling_calls: int
+    ) -> None:
+        server = grpc.aio.server()
+        servicer = _StreamServer(status)
+        endpoint_pb2_grpc.add_StreamLightDevicesServiceServicer_to_server(servicer, server)
+        port = server.add_insecure_port("127.0.0.1:0")
+        await server.start()
+        client = AjaxGrpcClient("a@example.com", "x")
+        client._session.get_call_metadata = list
+        client._open_channel = lambda: grpc.aio.insecure_channel(f"127.0.0.1:{port}")
+        await client.connect()
+        api = DevicesApi(client)
+        up = [asyncio.Event(), asyncio.Event()]
+        with patch("custom_components.aegis_ajax.api.devices._STREAM_FIRST_BACKOFF", 0.05):
+            tasks = [
+                await api.start_device_stream(
+                    f"space-{n}", lambda *_a, _e=event, **_k: _e.set(), MagicMock()
+                )
+                for n, event in enumerate(up, 1)
+            ]
+            try:
+                async with asyncio.timeout(10):
+                    for event in up:
+                        await event.wait()
+                        event.clear()
+                    servicer.fail.set()
+                    await up[0].wait()
+                    if sibling_calls > 1:
+                        await up[1].wait()
+                assert not any(task.done() for task in tasks)
+                assert servicer.calls == {"space-1": 2, "space-2": sibling_calls}
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                await client.close()
+                await server.stop(None)
+
+    async def test_an_outage_warns_once(self, caplog: pytest.LogCaptureFixture) -> None:
+        client = MagicMock()
+        client.reconnect_channel = AsyncMock()
+        client._get_channel.side_effect = ConnectionError("down")
+        with (
+            caplog.at_level(logging.DEBUG),
+            patch("asyncio.sleep", side_effect=[None, None, asyncio.CancelledError]),
+        ):
+            task = await DevicesApi(client).start_device_stream("s", MagicMock(), MagicMock())
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        drops = [r for r in caplog.records if "dropped" in r.message]
+        assert [r.levelno for r in drops] == [logging.WARNING, logging.DEBUG, logging.DEBUG]
+        assert not any(r.exc_info for r in caplog.records if r.levelno >= logging.WARNING)
 
 
 class TestKeepaliveRetune:

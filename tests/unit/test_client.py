@@ -141,6 +141,14 @@ class TestClientConnect:
         options = dict(mock_secure.call_args.kwargs["options"])
         assert options["grpc.keepalive_time_ms"] == 60000
 
+    async def test_a_channel_already_replaced_is_left_alone(self) -> None:
+        client = AjaxGrpcClient(email="test@example.com", password="pass123")
+        failed, current = MagicMock(), MagicMock(close=AsyncMock())
+        client._channel = current
+        await client.reconnect_channel(failed)
+        assert client._channel is current
+        current.close.assert_not_awaited()
+
     @pytest.mark.asyncio
     async def test_reconnect_channel_sets_keepalive_options(self) -> None:
         """A recreated channel (post-failure) must carry the same keepalive."""
