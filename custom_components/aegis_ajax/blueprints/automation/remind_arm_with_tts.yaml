@@ -114,10 +114,15 @@ actions:
             value_template: >-
               {{ media_player_input not in ['', none, {}] and tts_service_input == 'tts.speak' }}
         sequence:
+          - variables:
+              tts_voice: >-
+                {{ tts_entity_input or states.tts | map(attribute='entity_id') | first | default('') }}
+          # No voice to speak with: the push above is all there is.
+          - condition: template
+            value_template: "{{ tts_voice != '' }}"
           - action: tts.speak
             target:
-              entity_id: >-
-                {{ tts_entity_input or states.tts | map(attribute='entity_id') | first | default('') }}
+              entity_id: "{{ tts_voice }}"
             data:
               media_player_entity_id: !input media_player
               message: !input tts_message

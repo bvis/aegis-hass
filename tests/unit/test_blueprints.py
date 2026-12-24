@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import shutil
 from datetime import timedelta
 from pathlib import Path
@@ -195,6 +196,34 @@ async def test_arm_reminder_speaks_with_its_defaults(
     assert len(notified) == 1
     assert [call.data["entity_id"] for call in spoken] == [[voice]]
     assert spoken[0].data["media_player_entity_id"] == ["media_player.kitchen"]
+
+
+async def test_arm_reminder_without_any_voice_sends_the_push_and_stays_quiet(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    notified: list[ServiceCall],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    spoken = async_mock_service(hass, "tts", "speak")
+    hass.states.async_set("person.a", "home")
+    hass.states.async_set(PANEL, "armed_away")
+    await _use(
+        hass,
+        tmp_path,
+        "remind_arm_with_tts.yaml",
+        alarm_entity=PANEL,
+        person_entities=["person.a"],
+        media_player="media_player.kitchen",
+    )
+
+    hass.states.async_set(PANEL, "disarmed")
+    await hass.async_block_till_done()
+    with caplog.at_level(logging.WARNING):
+        await _pass_minutes(hass, 4)
+
+    assert len(notified) == 1
+    assert spoken == []
+    assert [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING] == []
 
 
 async def test_arm_reminder_still_works_with_an_older_tts_service(
