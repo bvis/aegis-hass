@@ -1817,6 +1817,9 @@ class HtsClient:
         self._pending_user_registration_response = None
         if pending is not None and not pending[1].done():
             pending[1].set_exception(HtsConnectionError("HTS connection closed"))
+        command = self._pending_hub_command
+        if command is not None and not command[1].done():
+            command[1].set_exception(HtsConnectionError("HTS connection closed"))
         if self._data_request_task is not None:
             self._data_request_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):

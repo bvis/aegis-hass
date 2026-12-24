@@ -754,7 +754,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # and no FCM push on no-FCM installs (#284) — so a *change* nudges the
         # authoritative re-read. Tracking the last value avoids re-nudging on
         # every 60s STATUS_BODY probe (which re-reports the same flag).
-        self._space_security_arm_flags: dict[str, int] = {}
+        self._space_security_arm_flags: dict[tuple[str, str], int] = {}
         # Last-seen value of each Button activity-candidate key (#348), keyed by
         # `(device_id_hex, kv_key)`. Only a *change* is logged, so an untouched
         # Button is silent and a quiet window becomes the control case that
@@ -1932,14 +1932,13 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # until one is actually established; users paste it into
                 # issues and a wrong cause sends them chasing permissions.
                 _LOGGER.warning(
-                    "Bypass %s for device %s (%s) was accepted by the hub, but a "
+                    "Bypass %s for device %s was accepted by the hub, but a "
                     "read-back still reports the device as %s — the command had no "
                     "effect. Deactivating the device from the Ajax app does work; "
                     "why the command path is ignored is still being investigated, "
                     "see https://github.com/bvis/aegis-hass/issues/338",
                     "enable" if expected else "disable",
                     device_id,
-                    device.name,
                     "deactivated" if actual else "active",
                 )
         finally:
@@ -2396,8 +2395,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # (#527). It is still a security-object row: swallow it.
             return True
         arm = kv[0x06][0]
-        previous = self._space_security_arm_flags.get(device_id_hex)
-        self._space_security_arm_flags[device_id_hex] = arm
+        previous = self._space_security_arm_flags.get((hub_id, device_id_hex))
+        self._space_security_arm_flags[(hub_id, device_id_hex)] = arm
         if previous is not None and previous != arm:
             _LOGGER.debug(
                 "Space security object %s arm flag 0x06 %02X->%02X on hub %s: "
@@ -3241,7 +3240,15 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_placeholders={"seconds": str(wait)},
             )
         self._last_manual_refresh[hub_id] = now
-        await self._hts_client.request_full_status(hub_id)
+        try:
+            await self._hts_client.request_full_status(hub_id)
+        except HtsConnectionError as exc:
+            # Nothing was sent, so the press doesn't use up the wait.
+            self._last_manual_refresh.pop(hub_id, None)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="manual_refresh_hts_unavailable",
+            ) from exc
 
     def _handle_hts_disconnect(self, *, reconnect: bool = True) -> None:
         """Drop the live HTS client; preserve cached snapshots (#146).
@@ -3297,9 +3304,11 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.hass.async_create_background_task(self._start_hts(), "aegis_ajax HTS reconnect")
 
     def _clear_hts_chronic_failure(self) -> None:
-        """Called when HTS reconnects successfully — drop any active Repair."""
-        if self._hts_first_failure_at is None:
-            return
+        """Called when HTS reconnects successfully — drop any active Repair.
+
+        Always, not only after a failure seen here: the Repair may have been
+        raised before a reload.
+        """
         self._hts_first_failure_at = None
         for space_id in self._space_ids:
             async_clear_hts_chronic_failure(self.hass, space_id=space_id)
@@ -3318,9 +3327,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         hours_offline=int(hours),
                     )
             else:
-                if space_id in self._first_offline_at:
-                    self._first_offline_at.pop(space_id, None)
-                    async_clear_hub_offline(self.hass, space_id=space_id)
+                self._first_offline_at.pop(space_id, None)
+                async_clear_hub_offline(self.hass, space_id=space_id)
 
     async def _start_device_streams(self) -> None:
         """Start persistent device streams for all spaces."""
@@ -3991,12 +3999,18 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if complete_for_space is not None:
             space = self.spaces.get(complete_for_space)
             hub_id = space.hub_id if space is not None else None
-            if hub_id:
+            # Cameras and recorders carry no hub id. With a single space they
+            # can only be from this one; with several there is no telling.
+            own_video = space is not None and len(self._space_ids) == 1
+            if hub_id or own_video:
                 snapshot_ids = {device.id for device in devices}
                 stale_ids = [
                     device_id
                     for device_id, device in self.devices.items()
-                    if device.hub_id == hub_id
+                    if (
+                        (hub_id and device.hub_id == hub_id)
+                        or (own_video and device.device_type.startswith("video_edge"))
+                    )
                     and device_id not in snapshot_ids
                     and not device.device_type.startswith("hub")
                 ]
@@ -4137,6 +4151,9 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         snapshot re-adds the device and its entities return on reload.
         """
         device = self.devices.pop(device_id, None)
+        if self._devices_at_setup is not None:
+            # Its entities go with it: paired again, it is a new device.
+            self._devices_at_setup.discard(device_id)
         self._hts_carried_deactivation_ids.discard(device_id)
         device_reg = dr.async_get(self.hass)
         reg_device = async_get_registered_device(device_reg, (DOMAIN, device_id), self.entry_id)

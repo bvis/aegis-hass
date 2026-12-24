@@ -997,6 +997,22 @@ class TestAsyncUpdateData:
         reg.assert_not_called()
         assert "s1" in coordinator._first_offline_at
 
+    def test_repairs_raised_before_a_reload_are_cleared(self, hass: HomeAssistant) -> None:
+        from homeassistant.helpers import issue_registry as ir
+
+        from custom_components.aegis_ajax import repairs
+
+        repairs.async_register_hub_offline(hass, space_id="s1", hub_name="H", hours_offline=25)
+        repairs.async_register_hts_chronic_failure(hass, space_id="s1", minutes_failing=31)
+        coordinator = _make_coordinator()
+        coordinator.hass = hass
+        coordinator.spaces = {"s1": _make_space("s1")}
+
+        coordinator._update_hub_offline_repairs(0.0)
+        coordinator._clear_hts_chronic_failure()
+
+        assert not ir.async_get(hass).issues
+
     def test_hts_chronic_failure_raised_after_30_min_window(self) -> None:
         """Sustained HTS reconnect failures must surface a Repair after 30 min."""
         import time as _time
@@ -1877,6 +1893,24 @@ class TestStreamHandlers:
         assert set(coordinator.devices) == {"d1", "hub-1", "d9"}
         assert "d2" not in coordinator._hts_carried_deactivation_ids
         device_reg.async_remove_device.assert_not_called()
+
+    @pytest.mark.parametrize("hub_id", ["hub-1", ""])
+    @pytest.mark.parametrize(
+        ("space_ids", "left"), [(["s1"], {"d1"}), (["s1", "s2"], {"d1", "cam"})]
+    )
+    def test_complete_snapshot_drops_a_deleted_camera(
+        self, hub_id: str, space_ids: list[str], left: set[str]
+    ) -> None:
+        """A camera has no hub id, so only a single space can tell it is gone."""
+        coordinator = self._make_coordinator_with_stream()
+        coordinator._space_ids = space_ids
+        coordinator.spaces = {"s1": replace(_make_space("s1"), hub_id=hub_id)}
+        camera = replace(_make_device("cam"), hub_id="cam", device_type="video_edge_bullet")
+        coordinator.devices = {"cam": camera}
+
+        coordinator._handle_devices_snapshot([_make_device("d1")], complete_for_space="s1")
+
+        assert set(coordinator.devices) == left
 
     def test_complete_snapshot_for_unknown_space_drops_nothing(self) -> None:
         coordinator = self._make_coordinator_with_stream()
@@ -4237,6 +4271,21 @@ class TestManualHubRefresh:
             await coordinator.async_request_manual_refresh("hub-1")
         assert exc.value.translation_key == "manual_refresh_hts_unavailable"
 
+    async def test_a_press_while_connecting_is_translated_and_can_be_repeated(self) -> None:
+        from homeassistant.exceptions import HomeAssistantError
+
+        from custom_components.aegis_ajax.api.hts.client import HtsConnectionError
+
+        coordinator = _make_coordinator()
+        coordinator._hts_client = MagicMock()
+        coordinator._hts_client.request_full_status = AsyncMock(
+            side_effect=[HtsConnectionError("Not connected"), None]
+        )
+        with pytest.raises(HomeAssistantError) as exc:
+            await coordinator.async_request_manual_refresh("hub-1")
+        assert exc.value.translation_key == "manual_refresh_hts_unavailable"
+        await coordinator.async_request_manual_refresh("hub-1")
+
     @pytest.mark.asyncio
     async def test_first_call_dispatches(self) -> None:
         coordinator = _make_coordinator()
@@ -4966,6 +5015,7 @@ class TestBypassConfirm:
         assert "d1" in caplog.text
         assert "338" in caplog.text
         assert "had no effect" in caplog.text
+        assert "Sensor" not in caplog.text  # the name the user gave the device
         # The warning must state the symptom and NOT attribute a cause: the
         # account-permission explanation was disproved on hardware (the same
         # account deactivates the same device from the Ajax app successfully),
@@ -5809,6 +5859,15 @@ class TestOnHtsDeviceKvSpaceSecurity:
         assert coordinator._force_snapshot_refresh is True
         coordinator._security_refresh_debouncer.async_call.assert_called_once()
 
+    def test_two_hubs_in_different_states_do_not_nudge(self) -> None:
+        """Every hub uses the same low ids, so one hub's flag is not a change of the other's."""
+        coordinator = _make_coordinator()
+        coordinator.request_security_snapshot_refresh = MagicMock()
+        for _ in range(3):
+            coordinator._maybe_nudge_space_security("HUB-A", "00000001", {0x06: b"\x01"})
+            coordinator._maybe_nudge_space_security("HUB-B", "00000001", {0x06: b"\x00"})
+        coordinator.request_security_snapshot_refresh.assert_not_called()
+
     def test_disarm_flag_change_nudges_authoritative_refresh(self) -> None:
         coordinator = _make_coordinator()
         coordinator._security_refresh_debouncer = MagicMock()
@@ -6474,6 +6533,17 @@ class TestReloadForNewDevices:
         coordinator._reload_for_new_devices()
 
         coordinator.hass.config_entries.async_schedule_reload.assert_called_once_with("reload-1")
+
+    def test_a_device_removed_and_paired_again_reloads(self) -> None:
+        coordinator = self._coordinator("reload-4")
+        coordinator.async_set_updated_data = MagicMock()
+        with patch("custom_components.aegis_ajax.coordinator.async_get_registered_device"):
+            coordinator._handle_device_removed("d1")
+        coordinator.devices["d1"] = MagicMock()
+
+        coordinator._reload_for_new_devices()
+
+        coordinator.hass.config_entries.async_schedule_reload.assert_called_once_with("reload-4")
 
     def test_known_devices_do_not_reload(self) -> None:
         coordinator = self._coordinator("reload-2")
