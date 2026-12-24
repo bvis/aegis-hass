@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Które zdarzenia wywołują trwałe powiadomienie. Domyślnie rzeczywiste incydenty (alarm, panika, sabotaż, pożar, CO, zalanie, zbicie szyby). Dodaj uzbrojenie/rozbrojenie, ruch lub dzwonek, jeśli też ich chcesz."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Podaj kod PIN albo wyłącz jego wymaganie.",
+            "pin_not_numeric": "PIN może zawierać tylko cyfry: panel alarmowy pokazuje klawiaturę numeryczną."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Odśwież zdjęcia alarmowe z kamer",
+            "description": "Importuje ostatnie zdjęcia alarmowe do lokalnych albumów bez robienia nowego zdjęcia. Zdjęcia z nowych alarmów importują się same. Ręczny import jest ograniczony do jednego na pięć minut na przestrzeń, z jednym zapytaniem do historii i najwyżej dziesięcioma pobraniami multimediów; kompletne lokalne albumy są pomijane.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Encja",
+                    "description": "Panel alarmowy przestrzeni do zaimportowania. Bez podania importuje ze wszystkich skonfigurowanych przestrzeni."
                 }
             }
         },
@@ -385,8 +389,8 @@
             }
         },
         "fcm_never_delivered": {
-            "title": "Push notifications are not arriving",
-            "description": "Aegis has seen {events} events from your hub while the push client was running, and not one of them arrived over push. Your alarm state is not affected — it comes from the hub connection and from polling, never from push — but real-time events such as doorbell rings and intrusion alarms reach Home Assistant only over push, so those are being lost.\n\nThree things produce this and they look identical from here: the four FCM values may belong to a Firebase project your co-branded app's push provider does not send through, another registration may be holding your Ajax account's push destination, or the push connection may never have completed.\n\nWhat helps: re-enter the four values for your co-branded app, under Settings > Repairs or in the integration options. If the same Ajax account is used by another Home Assistant instance, try a separate account for this integration. This notice clears by itself as soon as one push arrives."
+            "title": "Powiadomienia push nie docierają",
+            "description": "Aegis odnotował {events} zdarzeń z Twojego huba, gdy działał klient push, i żadne nie dotarło przez push. Stan alarmu nie jest zagrożony: pochodzi z połączenia z hubem i z okresowego odpytywania, nigdy z push. Zdarzenia w czasie rzeczywistym, takie jak dzwonek czy alarm włamaniowy, docierają jednak do Home Assistanta tylko przez push, więc przepadają.\n\nMogą to powodować trzy rzeczy, których stąd nie da się odróżnić: cztery wartości FCM mogą należeć do projektu Firebase, przez który dostawca push Twojej aplikacji nie wysyła, inna rejestracja może zajmować adres push Twojego konta Ajax albo połączenie push mogło nigdy nie zostać ukończone.\n\nCo pomaga: wpisz ponownie cztery wartości dla swojej aplikacji w Ustawienia > Naprawy lub w opcjach integracji. Jeśli tego samego konta Ajax używa inna instancja Home Assistanta, spróbuj osobnego konta dla tej integracji. To powiadomienie zniknie samo, gdy tylko dotrze jeden push."
         },
         "pin_code_update": {
             "title": "Ustaw ponownie PIN alarmu",
@@ -701,10 +705,13 @@
             "message": "Połączenie sieciowe huba (HTS) nie jest obecnie aktywne; ręczne odświeżanie nie może zostać wykonane."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "Zdjęcia alarmowe tej przestrzeni zostały właśnie odświeżone; poczekaj jeszcze {seconds} s i spróbuj ponownie."
         },
         "manual_refresh_rate_limited": {
             "message": "Odświeżenie huba właśnie zostało zlecone; poczekaj jeszcze {seconds} sekund i spróbuj ponownie."
+        },
+        "pressed_too_soon": {
+            "message": "Ten przycisk został właśnie naciśnięty; poczekaj jeszcze {seconds} s i spróbuj ponownie."
         },
         "photo_capture_failed": {
             "message": "Przechwytywanie zdjęcia nie zostało ukończone. Hub mógł odrzucić żądanie lub nie zwrócił obrazu; szczegóły znajdziesz w logach."

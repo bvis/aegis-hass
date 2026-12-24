@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Welke gebeurtenissen een blijvende melding veroorzaken. Standaard echte incidenten (alarm, paniek, sabotage, brand, CO, overstroming, glasbreuk). Voeg in-/uitschakelen, beweging of deurbel toe als je die ook wilt."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Voer een pincode in of schakel de pincodevereiste uit.",
+            "pin_not_numeric": "De pincode mag alleen cijfers bevatten: het alarmpaneel toont een numeriek toetsenblok."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Alarmbeelden van camera's vernieuwen",
+            "description": "Importeert recente alarmfoto's in lokale albums zonder een nieuwe foto te maken. Foto's van nieuwe alarmen worden vanzelf geïmporteerd. Handmatig importeren kan eens per vijf minuten per ruimte, met één geschiedenisverzoek en hoogstens tien mediadownloads; volledige lokale albums worden overgeslagen.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Entiteit",
+                    "description": "Alarmpaneel van de ruimte die moet worden geïmporteerd. Zonder waarde wordt uit alle ingestelde ruimtes geïmporteerd."
                 }
             }
         },
@@ -385,8 +389,8 @@
             }
         },
         "fcm_never_delivered": {
-            "title": "Push notifications are not arriving",
-            "description": "Aegis has seen {events} events from your hub while the push client was running, and not one of them arrived over push. Your alarm state is not affected — it comes from the hub connection and from polling, never from push — but real-time events such as doorbell rings and intrusion alarms reach Home Assistant only over push, so those are being lost.\n\nThree things produce this and they look identical from here: the four FCM values may belong to a Firebase project your co-branded app's push provider does not send through, another registration may be holding your Ajax account's push destination, or the push connection may never have completed.\n\nWhat helps: re-enter the four values for your co-branded app, under Settings > Repairs or in the integration options. If the same Ajax account is used by another Home Assistant instance, try a separate account for this integration. This notice clears by itself as soon as one push arrives."
+            "title": "Pushmeldingen komen niet aan",
+            "description": "Aegis heeft {events} gebeurtenissen van je hub gezien terwijl de pushclient draaide, en geen enkele kwam via push binnen. De alarmstatus heeft hier geen last van: die komt van de verbinding met de hub en van periodiek opvragen, nooit van push. Maar realtime gebeurtenissen, zoals de deurbel of een inbraakalarm, bereiken Home Assistant alleen via push, dus die gaan verloren.\n\nDrie dingen veroorzaken dit en ze zijn van hieruit niet te onderscheiden: de vier FCM-waarden horen misschien bij een Firebase-project waarlangs de pushprovider van je app niet verzendt, een andere registratie houdt misschien de pushbestemming van je Ajax-account bezet, of de pushverbinding is nooit voltooid.\n\nWat helpt: voer de vier waarden van je app opnieuw in via Instellingen > Reparaties of in de opties van de integratie. Gebruikt een andere Home Assistant hetzelfde Ajax-account, probeer dan een apart account voor deze integratie. Deze melding verdwijnt vanzelf zodra er één push binnenkomt."
         },
         "pin_code_update": {
             "title": "Stel de alarmpincode opnieuw in",
@@ -701,10 +705,13 @@
             "message": "De netwerkverbinding van de hub (HTS) is momenteel niet actief; de handmatige verversing kan niet worden uitgevoerd."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "De alarmfoto's van deze ruimte zijn net vernieuwd; wacht nog {seconds} seconden en probeer het opnieuw."
         },
         "manual_refresh_rate_limited": {
             "message": "De hub-verversing is net aangevraagd; wacht nog {seconds} seconden en probeer het opnieuw."
+        },
+        "pressed_too_soon": {
+            "message": "Deze knop is net ingedrukt; wacht nog {seconds} seconden en probeer het opnieuw."
         },
         "photo_capture_failed": {
             "message": "De foto-opname is niet voltooid. De hub heeft het verzoek mogelijk geweigerd of geen afbeelding teruggegeven; bekijk de logboeken voor details."

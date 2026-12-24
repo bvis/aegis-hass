@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Quali eventi generano una notifica persistente. Predefiniti: incidenti reali (allarme, panico, manomissione, incendio, CO, allagamento, rottura vetri). Aggiungi inserimento/disinserimento, movimento o campanello se li vuoi anche."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Inserisci un codice PIN o disattiva la richiesta del PIN.",
+            "pin_not_numeric": "Il PIN può contenere solo cifre: il pannello di allarme mostra un tastierino numerico."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Aggiorna le immagini di allarme delle telecamere",
+            "description": "Importa le foto di allarme recenti in album locali senza scattare una nuova foto. Quelle dei nuovi allarmi vengono importate da sole. L'importazione manuale è limitata a una ogni cinque minuti per spazio, con una richiesta alla cronologia e al massimo dieci scaricamenti di contenuti; gli album locali completi vengono saltati.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Entità",
+                    "description": "Pannello di allarme dello spazio da importare. Se omesso, importa da tutti gli spazi configurati."
                 }
             }
         },
@@ -385,8 +389,8 @@
             }
         },
         "fcm_never_delivered": {
-            "title": "Push notifications are not arriving",
-            "description": "Aegis has seen {events} events from your hub while the push client was running, and not one of them arrived over push. Your alarm state is not affected — it comes from the hub connection and from polling, never from push — but real-time events such as doorbell rings and intrusion alarms reach Home Assistant only over push, so those are being lost.\n\nThree things produce this and they look identical from here: the four FCM values may belong to a Firebase project your co-branded app's push provider does not send through, another registration may be holding your Ajax account's push destination, or the push connection may never have completed.\n\nWhat helps: re-enter the four values for your co-branded app, under Settings > Repairs or in the integration options. If the same Ajax account is used by another Home Assistant instance, try a separate account for this integration. This notice clears by itself as soon as one push arrives."
+            "title": "Le notifiche push non arrivano",
+            "description": "Aegis ha visto {events} eventi dal tuo hub mentre il client push era attivo, e nessuno è arrivato tramite push. Lo stato dell'allarme non è interessato: viene dalla connessione con l'hub e dalle letture periodiche, mai dal push. Ma gli eventi in tempo reale, come il campanello o un allarme intrusione, arrivano a Home Assistant solo tramite push, quindi vanno persi.\n\nLe cause possibili sono tre e da qui non si distinguono: i quattro valori FCM possono appartenere a un progetto Firebase attraverso cui il fornitore push della tua app non invia, un'altra registrazione può occupare la destinazione push del tuo account Ajax, oppure la connessione push potrebbe non essersi mai completata.\n\nCosa aiuta: inserisci di nuovo i quattro valori della tua app in Impostazioni > Riparazioni o nelle opzioni dell'integrazione. Se lo stesso account Ajax è usato da un'altra istanza di Home Assistant, prova un account separato per questa integrazione. Questo avviso scompare da solo appena arriva un push."
         },
         "pin_code_update": {
             "title": "Imposta di nuovo il PIN dell'allarme",
@@ -701,10 +705,13 @@
             "message": "La connessione di rete del hub (HTS) non è attiva al momento; l'aggiornamento manuale non può essere eseguito."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "Le foto di allarme di questo spazio sono state appena aggiornate; attendi ancora {seconds} secondi e riprova."
         },
         "manual_refresh_rate_limited": {
             "message": "L'aggiornamento del hub è stato appena richiesto; attendi altri {seconds} secondi e riprova."
+        },
+        "pressed_too_soon": {
+            "message": "Questo pulsante è stato appena premuto; attendi ancora {seconds} secondi e riprova."
         },
         "photo_capture_failed": {
             "message": "L'acquisizione della foto non è stata completata. L'hub potrebbe aver rifiutato la richiesta o non aver restituito alcuna immagine; controlla i log per i dettagli."

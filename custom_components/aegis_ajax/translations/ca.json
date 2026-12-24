@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Quins esdeveniments generen una notificació persistent. Per defecte, incidents reals (alarma, pànic, sabotatge, foc, CO, inundació, trencament de vidre). Afegeix armat/desarmat, moviment o timbre si també els vols."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Introdueix un codi PIN o desactiva l'opció de demanar-lo.",
+            "pin_not_numeric": "El PIN només pot tenir dígits: el panell d'alarma mostra un teclat numèric."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Actualitza les imatges d'alarma de les càmeres",
+            "description": "Importa les fotos d'alarma recents a àlbums locals sense fer cap foto nova. Les d'alarmes noves s'importen soles. La importació manual està limitada a una cada cinc minuts per espai, amb una consulta de l'historial i deu baixades de mitjans com a màxim; els àlbums locals complets s'ometen.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Entitat",
+                    "description": "Panell d'alarma de l'espai que es vol importar. Si s'omet, importa de tots els espais configurats."
                 }
             }
         },
@@ -701,10 +705,13 @@
             "message": "La connexió de xarxa del hub (HTS) no està activa ara mateix; l'actualització manual no es pot executar."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "Les fotos d'alarma d'aquest espai s'acaben d'actualitzar; espera {seconds} segons més i torna-ho a provar."
         },
         "manual_refresh_rate_limited": {
             "message": "L'actualització del hub s'acaba de demanar; espera {seconds} segons més i torna-ho a provar."
+        },
+        "pressed_too_soon": {
+            "message": "Aquest botó s'acaba de prémer; espera {seconds} segons més i torna-ho a provar."
         },
         "photo_capture_failed": {
             "message": "La captura de la foto no s'ha completat. El hub pot haver rebutjat la sol·licitud o no ha retornat cap imatge; consulta els registres per a més detalls."
