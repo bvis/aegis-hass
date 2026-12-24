@@ -1461,7 +1461,10 @@ class AjaxNotificationListener:
         """
         if event_type not in (DOORBELL_EVENT_TYPE, MOTION_EVENT_TYPE, *_PUSH_ALERT_STATUS_KEYS):
             return
-        if notification_event_parser.is_recovery(event_type, event_data):
+        # A ring has no "back to normal": it is never dropped for its transition.
+        if event_type != DOORBELL_EVENT_TYPE and notification_event_parser.is_recovery(
+            event_type, event_data
+        ):
             return
 
         devices = getattr(self._coordinator, "devices", {}) or {}

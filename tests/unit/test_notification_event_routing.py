@@ -106,6 +106,36 @@ def test_a_recovery_does_not_turn_a_sensor_on(event_type: str, transition: str) 
     assert bool(_dispatched(listener)) is (transition == "triggered")
 
 
+@pytest.mark.parametrize("transition", ["impulse", "recovered", None])
+def test_a_doorbell_ring_is_never_taken_for_a_recovery(transition: str | None) -> None:
+    listener = _listener("space-1")
+    listener._coordinator.devices = {"D1": MagicMock()}
+    data = {"device_id": "D1"} | ({"transition": transition} if transition else {})
+    listener._dispatch_event_to_device("doorbell_pressed", data, _RAW, "space-1")
+    assert _dispatched(listener) == [
+        (listener._coordinator.fire_push_device_event, "D1", "doorbell_pressed", data)
+    ]
+
+
+def test_the_photo_import_never_hangs_on_the_push_that_carries_the_photos() -> None:
+    """Why dropping that push when it is stale loses no photo.
+
+    The import is scheduled from the plain alarm push and fetches the photos
+    itself; the same notification wrapped with its media schedules nothing.
+    """
+    plain = event_pb2.PushNotificationDispatchEvent()
+    with_media = event_pb2.PushNotificationDispatchEvent()
+    for notification in (plain.notification, with_media.media_enriched_notification.notification):
+        notification.id = "alarm"
+        notification.server_timestamp.seconds = 123
+        content = notification.content.hub_notification_content
+        content.source.id = "camera"
+        content.origin.hex_id = "hub"
+    extract = module.notification_event_parser.extract_alarm_photo_context
+    assert extract(plain.SerializeToString(), "alarm") == ("camera", "hub", 123.0)
+    assert extract(with_media.SerializeToString(), "alarm") is None
+
+
 def test_the_fraction_of_a_second_of_the_dispatch_time_is_not_ignored() -> None:
     # A quarter of a second past the limit by whole seconds, but the push was
     # dispatched half a second into its second: still fresh.
