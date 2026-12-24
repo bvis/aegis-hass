@@ -40,6 +40,7 @@ from custom_components.aegis_ajax.api.hub_object import (
     DeviceFirmwareUpdateInfo,
     HubFirmwareUpdateInfo,
     HubObjectApi,
+    HubObjectInfo,
     SimCardInfo,
 )
 from custom_components.aegis_ajax.api.media import AlarmMedia, MediaApi
@@ -1568,10 +1569,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _maybe_refresh_sim_and_firmware(self, now: float) -> None:
         """Cached once-per-hour fetch of SIM info + pending firmware update
-        per hub. Both ride the same `streamHubObject` snapshot so they share
-        cadence. Firmware always re-runs because a pending update can be
-        cleared between cycles (Ajax-scheduled installs); SIM info is
-        cached after the first successful fetch per hub.
+        per hub, read together from one `streamHubObject` snapshot. A hub that
+        can't be read keeps what it had.
         """
         sim_refresh_interval = 3600.0
         if now - self._sim_info_last_fetch <= sim_refresh_interval:
@@ -1587,14 +1586,21 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not space.hub_id or space.hub_id in seen_hubs:
                 continue
             seen_hubs.add(space.hub_id)
-            if space.hub_id not in self.sim_info:
-                await self._fetch_sim_info(space.hub_id)
-            fw = await self._hub_object_api.get_firmware_info(space.hub_id)
-            if fw is None:
+            info = await self._fetch_hub_object(space.hub_id)
+            if info is None:
+                own = {d.id.upper() for d in self.devices.values() if d.hub_id == space.hub_id}
+                device_updates.update(
+                    {k: v for k, v in self.device_firmware_updates.items() if k in own}
+                )
+                continue
+            if info.sim is not None:
+                self._sim_info_failed.discard(space.hub_id)
+                self.sim_info[space.hub_id] = info.sim
+            if info.firmware is None:
                 self.hub_firmware_updates.pop(space.hub_id, None)
             else:
-                self.hub_firmware_updates[space.hub_id] = fw
-            for dfu in await self._hub_object_api.get_device_firmware_updates(space.hub_id):
+                self.hub_firmware_updates[space.hub_id] = info.firmware
+            for dfu in info.device_firmware:
                 # `.upper()` on write (and on the entity's read): the hex
                 # device id here comes from `streamHubObject` while the
                 # entities key off `Device.id` from the devices snapshot —
@@ -1603,29 +1609,23 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.device_firmware_updates = device_updates
         self._sim_info_last_fetch = now
 
-    async def _fetch_sim_info(self, hub_id: str) -> None:
-        """Read a hub's SIM info once, and say out loud when it can't be read.
+    async def _fetch_hub_object(self, hub_id: str) -> HubObjectInfo | None:
+        """Read a hub's SIM and firmware; `None` when nothing could be read.
 
         The IMEI sensor is only created for hubs present in `sim_info`, so a
-        failure here means the entity silently never appears — and if it was
-        created on an earlier boot it stays `unavailable` forever, because
-        Home Assistant does not evict entities a platform stops offering.
-        That is the whole of #379, and it used to be invisible: the read
-        swallowed every exception into a DEBUG line that named neither the
-        cause nor the gRPC status code.
-
-        First failure per hub is a warning naming the cause; repeats drop to
-        debug so a hub that can never report a SIM doesn't fill the log.
-        A hub that simply has no modem returns `None` without raising and is
-        not an error — it is logged once at debug and nothing is created.
+        failure here means the entity silently never appears, and one created on
+        an earlier boot stays `unavailable` forever, because Home Assistant does
+        not evict entities a platform stops offering (#379). Hence a warning
+        naming the cause for a hub whose SIM was never read; repeats, and
+        failures once it is known, drop to debug.
         """
         try:
-            sim = await self._hub_object_api.get_sim_info(hub_id)
+            return await self._hub_object_api.get_hub_object(hub_id)
         except Exception as exc:  # noqa: BLE001
-            first_failure = hub_id not in self._sim_info_failed
+            warn = hub_id not in self.sim_info and hub_id not in self._sim_info_failed
             self._sim_info_failed.add(hub_id)
             _LOGGER.log(
-                logging.WARNING if first_failure else logging.DEBUG,
+                logging.WARNING if warn else logging.DEBUG,
                 "Failed to read SIM info for hub %s: %s%s",
                 hub_id,
                 self._describe_rpc_error(exc),
@@ -1634,18 +1634,11 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "from an earlier start will stay unavailable, until a read "
                     "succeeds. Further failures for this hub are logged at debug "
                     "level."
-                    if first_failure
+                    if warn
                     else ""
                 ),
             )
-            return
-
-        if sim:
-            self._sim_info_failed.discard(hub_id)
-            self.sim_info[hub_id] = sim
-            return
-
-        _LOGGER.debug("Hub %s reported no SIM section; no IMEI sensor will be created", hub_id)
+            return None
 
     async def _maybe_refresh_rooms(self, now: float) -> None:
         """Cached once-per-hour room + groups refresh via the heavier

@@ -2975,9 +2975,7 @@ class TestCachedSnapshotStart:
             return_value=[_make_device("fresh-d1")]
         )
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(return_value=[])
+        coordinator._hub_object_api.get_hub_object = AsyncMock(return_value=_hub_info())
         coordinator._start_device_streams = AsyncMock()
         coordinator._start_hts = AsyncMock()
         return coordinator
@@ -3092,13 +3090,13 @@ class TestHubFirmwareRefresh:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(
-            return_value=HubFirmwareUpdateInfo(
-                target_version="2.17.0", state=HUB_FW_STATE_DOWNLOADING
+        coordinator._hub_object_api.get_hub_object = AsyncMock(
+            return_value=_hub_info(
+                firmware=HubFirmwareUpdateInfo(
+                    target_version="2.17.0", state=HUB_FW_STATE_DOWNLOADING
+                )
             )
         )
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(return_value=[])
 
         await coordinator._async_update_data()
 
@@ -3129,9 +3127,7 @@ class TestHubFirmwareRefresh:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(return_value=[])
+        coordinator._hub_object_api.get_hub_object = AsyncMock(return_value=_hub_info())
 
         await coordinator._async_update_data()
 
@@ -3163,18 +3159,18 @@ class TestHubFirmwareRefresh:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(
-            return_value=[
-                DeviceFirmwareUpdateInfo(
-                    device_id="AA11BB22",
-                    target_version="6.62.3",
-                    state=DEVICE_FW_STATE_DOWNLOADING,
-                    progress=30,
-                    is_critical=True,
-                )
-            ]
+        coordinator._hub_object_api.get_hub_object = AsyncMock(
+            return_value=_hub_info(
+                device_firmware=[
+                    DeviceFirmwareUpdateInfo(
+                        device_id="AA11BB22",
+                        target_version="6.62.3",
+                        state=DEVICE_FW_STATE_DOWNLOADING,
+                        progress=30,
+                        is_critical=True,
+                    )
+                ]
+            )
         )
 
         await coordinator._async_update_data()
@@ -3209,16 +3205,16 @@ class TestHubFirmwareRefresh:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(
-            return_value=[
-                DeviceFirmwareUpdateInfo(
-                    device_id="aa11bb22",
-                    target_version="6.62.3",
-                    state=DEVICE_FW_STATE_NOT_STARTED,
-                )
-            ]
+        coordinator._hub_object_api.get_hub_object = AsyncMock(
+            return_value=_hub_info(
+                device_firmware=[
+                    DeviceFirmwareUpdateInfo(
+                        device_id="aa11bb22",
+                        target_version="6.62.3",
+                        state=DEVICE_FW_STATE_NOT_STARTED,
+                    )
+                ]
+            )
         )
 
         await coordinator._async_update_data()
@@ -3244,14 +3240,26 @@ class TestHubFirmwareRefresh:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(return_value=[])
+        coordinator._hub_object_api.get_hub_object = AsyncMock(return_value=_hub_info())
 
         await coordinator._async_update_data()
 
-        coordinator._hub_object_api.get_firmware_info.assert_awaited_once_with("hub-1")
-        coordinator._hub_object_api.get_device_firmware_updates.assert_awaited_once_with("hub-1")
+        coordinator._hub_object_api.get_hub_object.assert_awaited_once_with("hub-1")
+
+    async def test_a_failed_read_keeps_the_pending_updates(self) -> None:
+        """Otherwise a passing error shows "up to date" for an hour."""
+        coordinator = _make_coordinator()
+        coordinator.spaces = {"s1": _make_space("s1")}
+        coordinator.devices = {"aa11": _make_device("aa11")}
+        hub, device = MagicMock(), MagicMock()
+        coordinator.hub_firmware_updates = {"hub-1": hub}
+        coordinator.device_firmware_updates = {"AA11": device, "GONE": MagicMock()}
+        coordinator._hub_object_api.get_hub_object = AsyncMock(side_effect=RuntimeError("boom"))
+
+        await _refresh_hub_objects(coordinator)
+
+        assert coordinator.hub_firmware_updates == {"hub-1": hub}
+        assert coordinator.device_firmware_updates == {"AA11": device}
 
 
 class TestHtsTamperProbeLogging:
@@ -6168,11 +6176,14 @@ class TestSimInfoFailureIsDiagnosable:
     @staticmethod
     def _coordinator_with_sim(sim_result: object) -> AjaxCobrandedCoordinator:  # noqa: F821
         coordinator = _make_coordinator()
+        coordinator.spaces = {"s1": _make_space("s1")}
         coordinator._hub_object_api = MagicMock()
         if isinstance(sim_result, Exception):
-            coordinator._hub_object_api.get_sim_info = AsyncMock(side_effect=sim_result)
+            coordinator._hub_object_api.get_hub_object = AsyncMock(side_effect=sim_result)
         else:
-            coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=sim_result)
+            coordinator._hub_object_api.get_hub_object = AsyncMock(
+                return_value=_hub_info(sim=sim_result)
+            )
         return coordinator
 
     @pytest.mark.asyncio
@@ -6182,7 +6193,7 @@ class TestSimInfoFailureIsDiagnosable:
         coordinator = self._coordinator_with_sim(RuntimeError("boom"))
 
         with caplog.at_level(logging.WARNING):
-            await coordinator._fetch_sim_info("hub-1")
+            await _refresh_hub_objects(coordinator)
 
         assert "Failed to read SIM info for hub hub-1" in caplog.text
         assert "RuntimeError" in caplog.text
@@ -6194,11 +6205,11 @@ class TestSimInfoFailureIsDiagnosable:
     @pytest.mark.asyncio
     async def test_repeat_failure_drops_to_debug(self, caplog: pytest.LogCaptureFixture) -> None:
         coordinator = self._coordinator_with_sim(RuntimeError("boom"))
-        await coordinator._fetch_sim_info("hub-1")
+        await _refresh_hub_objects(coordinator)
         caplog.clear()  # drop the first failure's warning
 
         with caplog.at_level(logging.WARNING):
-            await coordinator._fetch_sim_info("hub-1")
+            await _refresh_hub_objects(coordinator)
 
         assert "Failed to read SIM info" not in caplog.text
 
@@ -6210,7 +6221,7 @@ class TestSimInfoFailureIsDiagnosable:
         coordinator = self._coordinator_with_sim(None)
 
         with caplog.at_level(logging.WARNING):
-            await coordinator._fetch_sim_info("hub-1")
+            await _refresh_hub_objects(coordinator)
 
         assert caplog.text == ""
         assert "hub-1" not in coordinator.sim_info
@@ -6220,13 +6231,13 @@ class TestSimInfoFailureIsDiagnosable:
         from custom_components.aegis_ajax.api.hub_object import SimCardInfo
 
         coordinator = self._coordinator_with_sim(RuntimeError("boom"))
-        await coordinator._fetch_sim_info("hub-1")
+        await _refresh_hub_objects(coordinator)
         assert "hub-1" in coordinator._sim_info_failed
 
-        coordinator._hub_object_api.get_sim_info = AsyncMock(
-            return_value=SimCardInfo(active_sim=1, status=2, imei="123456789012345")
+        coordinator._hub_object_api.get_hub_object = AsyncMock(
+            return_value=_hub_info(sim=SimCardInfo(active_sim=1, status=2, imei="123456789012345"))
         )
-        await coordinator._fetch_sim_info("hub-1")
+        await _refresh_hub_objects(coordinator)
 
         assert coordinator.sim_info["hub-1"].imei == "123456789012345"
         # A hub that recovers must be able to warn again if it breaks later.
@@ -6245,9 +6256,7 @@ class TestSimInfoFailureIsDiagnosable:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(side_effect=RuntimeError("boom"))
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(return_value=[])
+        coordinator._hub_object_api.get_hub_object = AsyncMock(side_effect=RuntimeError("boom"))
 
         await coordinator._async_update_data()
 
