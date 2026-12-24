@@ -110,8 +110,13 @@ class TestAutoLabeling:
         door = self._entity(hass, entry, "binary_sensor", "one", original_device_class="door")
         siren = self._entity(hass, entry, "button", "two", translation_key="siren_sound_test")
         registry = er.async_get(hass)
+        labels = lr.async_get(hass)
+        for name in ("aegis_door", "aegis_camera", "mine"):
+            labels.async_create(name)
         registry.async_update_entity(door, labels={"aegis_door", "mine"})
         registry.async_update_entity(siren, labels={"aegis_camera"})
+        # What older versions left behind: ids on entities with no label of their own
+        del labels.labels["aegis_door"], labels.labels["aegis_camera"]
 
         await _async_apply_labels(hass, entry)
 
