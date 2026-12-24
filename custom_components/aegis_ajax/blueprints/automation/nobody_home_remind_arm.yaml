@@ -1,7 +1,7 @@
 blueprint:
   name: Ajax Remind to Arm When Nobody Home
   description: >-
-    If nobody is home (all configured person entities are not_home) and the
+    If nobody is home (no configured person entity is home) and the
     alarm has been disarmed for a configurable number of minutes, send a
     reminder notification to arm the system.
   domain: automation
@@ -17,7 +17,7 @@ blueprint:
       name: Person Entities
       description: >-
         List of person entities to monitor. The reminder triggers only when
-        ALL persons are not_home.
+        none of them is home, wherever they are.
       selector:
         entity:
           filter:
@@ -63,10 +63,8 @@ variables:
 triggers:
   - trigger: state
     entity_id: !input person_entities
-    not_from:
-      - "unavailable"
-      - "unknown"
-    to: "not_home"
+    # No `to`: a person inside another zone ("Work") has left home too.
+    from: "home"
     for:
       minutes: !input delay_minutes
 
@@ -76,7 +74,7 @@ conditions:
     state: "disarmed"
   - condition: template
     value_template: >-
-      {{ persons | map('states') | select('ne', 'not_home') | list | length == 0 }}
+      {{ persons | map('states') | select('in', ['home', 'unavailable', 'unknown']) | list | length == 0 }}
 
 actions:
   - action: !input notify_service
@@ -88,9 +86,6 @@ actions:
         push:
           sound: default
         tag: ajax-remind-arm
-        actions:
-          - action: ARM_AWAY
-            title: "Arm Now"
   - choose:
       - conditions:
           - condition: template

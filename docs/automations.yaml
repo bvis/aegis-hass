@@ -639,7 +639,7 @@
         data:
           push:
             sound: default
-          url: /lovelace/seguridad
+          url: /lovelace/security
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 23. INTRUSION ALARM — Camera capture + rich notification
@@ -676,7 +676,7 @@
                 sound:
                   name: default
                   critical: 1
-              url: /lovelace/seguridad
+              url: /lovelace/security
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 24. TAMPER DETECTION — Immediate alert
@@ -693,6 +693,10 @@
         - "unavailable"
         - "unknown"
       to: "tamper"
+  condition:
+    # The lid being closed again is sent as the same event type.
+    - condition: template
+      value_template: "{{ trigger.to_state.attributes.get('transition') != 'recovered' }}"
   action:
     - action: notify.mobile_app_user
       data:

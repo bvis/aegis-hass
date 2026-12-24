@@ -33,7 +33,7 @@ blueprint:
       name: Notification URL (optional)
       description: >-
         Path opened by the mobile app when the notification is tapped
-        (e.g. /lovelace/seguridad). Leave empty to omit.
+        (e.g. /lovelace/security). Leave empty to omit.
       default: ""
       selector:
         text: {}
@@ -63,6 +63,7 @@ blueprint:
         tilt: "📐 Tilt"
         motion: "🏃 Motion"
         door_open: "🚪 Door open"
+        recovered: "restored"
 
 variables:
   event_type_filter: !input event_type_filter
@@ -96,6 +97,7 @@ actions:
     data:
       title: >-
         {{ event_labels.get(trigger.to_state.attributes.event_type, trigger.to_state.attributes.event_type | replace('_', ' ') | title) }}
+        {%- if trigger.to_state.attributes.get('transition') == 'recovered' and trigger.to_state.attributes.event_type not in ['arm', 'disarm', 'arm_night', 'disarm_night'] %} ({{ event_labels.get('recovered', 'restored') }}){% endif %}
       message: >-
         {% set attrs = trigger.to_state.attributes %}
         {{ attrs.get('device_name', 'Unknown device') }}

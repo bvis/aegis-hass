@@ -69,6 +69,10 @@ conditions:
     value_template: >-
       {{ trigger.to_state.attributes.event_type is defined
          and trigger.to_state.attributes.event_type == 'alarm' }}
+  # Going back to normal (lid closed, detector clear) is sent as the same event type.
+  - condition: template
+    value_template: >-
+      {{ trigger.to_state.attributes.get('transition') != 'recovered' }}
   - condition: template
     value_template: >-
       {{ (now() - trigger.to_state.last_changed).total_seconds() < 10 }}
