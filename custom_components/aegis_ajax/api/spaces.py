@@ -208,8 +208,9 @@ class SpacesApi:
         response = await stub.execute(request, metadata=metadata, timeout=15)
 
         if response.HasField("failure"):
-            _LOGGER.error("Failed to list spaces")
-            return []
+            # Raised, not returned empty: the caller would take "no spaces" as
+            # the answer and drop everything it had.
+            raise RuntimeError("Ajax refused the space list")
 
         return [self.parse_space(s) for s in response.success.spaces]
 

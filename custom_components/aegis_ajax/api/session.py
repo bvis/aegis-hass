@@ -50,6 +50,10 @@ class AuthenticationError(Exception):
     """Raised when authentication fails."""
 
 
+class InvalidCredentialsError(AuthenticationError):
+    """The e-mail or password is wrong: only the user can fix it."""
+
+
 class TwoFactorRequiredError(Exception):
     """Raised when 2FA is needed."""
 

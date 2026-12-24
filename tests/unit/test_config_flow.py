@@ -436,7 +436,7 @@ class TestAsyncStepSelectSpaces:
     async def test_step_select_spaces_empty_list_aborts_cannot_connect(
         self, hass: HomeAssistant, client: MagicMock, spaces_api: MagicMock
     ) -> None:
-        """list_spaces() answers [] on a failed request: abort, no unsubmittable form."""
+        """An account without spaces: abort, no unsubmittable form."""
         spaces_api.list_spaces.return_value = []
 
         result = await _submit_user(hass)

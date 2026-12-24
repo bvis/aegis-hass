@@ -394,8 +394,8 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self._async_close_client()
                 return self.async_abort(reason="cannot_connect")
             if not spaces:
-                # list_spaces() answers [] when the request fails: a selector
-                # with no options could never be submitted
+                # an account without spaces: a selector with no options could
+                # never be submitted
                 await self._async_close_client()
                 return self.async_abort(reason="cannot_connect")
             if self._account_role == ACCOUNT_ROLE_COMMANDS_ONLY:

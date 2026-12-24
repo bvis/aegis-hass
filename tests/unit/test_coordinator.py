@@ -8,9 +8,15 @@ import logging
 import time
 from dataclasses import replace
 from datetime import timedelta
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import grpc
 import pytest
+from homeassistant.helpers.update_coordinator import UpdateFailed
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 from custom_components.aegis_ajax.api.hts.hub_state import HubNetworkState
 from custom_components.aegis_ajax.api.models import (
@@ -21,6 +27,7 @@ from custom_components.aegis_ajax.api.models import (
     Space,
     SpaceSnapshot,
 )
+from custom_components.aegis_ajax.api.session import AuthenticationError, InvalidCredentialsError
 from custom_components.aegis_ajax.const import (
     HUB_DEVICE_TEMP_REFRESH_INTERVAL,
     SIREN_ALARM_DURATION_KEY,
@@ -58,6 +65,22 @@ def _make_device(device_id: str = "d1", statuses: dict | None = None) -> Device:
         statuses=statuses if statuses is not None else {},
         battery=None,
     )
+
+
+def _rpc_error(code: grpc.StatusCode) -> grpc.aio.AioRpcError:
+    return grpc.aio.AioRpcError(code, grpc.aio.Metadata(), grpc.aio.Metadata())
+
+
+def _hub_info(sim: Any = None, firmware: Any = None, device_firmware: Any = ()) -> Any:  # noqa: ANN401
+    from custom_components.aegis_ajax.api.hub_object import HubObjectInfo
+
+    return HubObjectInfo(sim=sim, firmware=firmware, device_firmware=device_firmware)
+
+
+async def _refresh_hub_objects(coordinator: AjaxCobrandedCoordinator) -> None:  # noqa: F821
+    """Run the hourly hub read as if it were due."""
+    coordinator._sim_info_last_fetch = -10_000.0
+    await coordinator._maybe_refresh_sim_and_firmware(0.0)
 
 
 def _make_coordinator(
@@ -974,6 +997,22 @@ class TestAsyncUpdateData:
         reg.assert_not_called()
         assert "s1" in coordinator._first_offline_at
 
+    def test_repairs_raised_before_a_reload_are_cleared(self, hass: HomeAssistant) -> None:
+        from homeassistant.helpers import issue_registry as ir
+
+        from custom_components.aegis_ajax import repairs
+
+        repairs.async_register_hub_offline(hass, space_id="s1", hub_name="H", hours_offline=25)
+        repairs.async_register_hts_chronic_failure(hass, space_id="s1", minutes_failing=31)
+        coordinator = _make_coordinator()
+        coordinator.hass = hass
+        coordinator.spaces = {"s1": _make_space("s1")}
+
+        coordinator._update_hub_offline_repairs(0.0)
+        coordinator._clear_hts_chronic_failure()
+
+        assert not ir.async_get(hass).issues
+
     def test_hts_chronic_failure_raised_after_30_min_window(self) -> None:
         """Sustained HTS reconnect failures must surface a Repair after 30 min."""
         import time as _time
@@ -1030,6 +1069,57 @@ class TestAsyncUpdateData:
 
         with pytest.raises(ConfigEntryAuthFailed):
             await coordinator._async_update_data()
+
+    @pytest.mark.parametrize(
+        ("error", "logins_after_half_an_hour"),
+        [(InvalidCredentialsError("bad"), 1), (AuthenticationError("Account is locked"), 2)],
+    )
+    async def test_a_refused_login_is_not_repeated_on_every_refresh(
+        self, error: Exception, logins_after_half_an_hour: int
+    ) -> None:
+        """The safety timer keeps refreshing whatever `update_interval` says."""
+        from homeassistant.exceptions import ConfigEntryAuthFailed
+
+        coordinator = _make_coordinator()
+        coordinator._client.session.is_authenticated = False
+        coordinator._client.login = AsyncMock(side_effect=error)
+        with patch("custom_components.aegis_ajax.coordinator.time.monotonic") as monotonic:
+            for now in (1000.0, 1300.0, 2799.0):
+                monotonic.return_value = now
+                with pytest.raises(ConfigEntryAuthFailed):
+                    await coordinator._async_update_data()
+            coordinator._client.login.assert_awaited_once()
+
+            monotonic.return_value = 2800.0
+            with pytest.raises(ConfigEntryAuthFailed):
+                await coordinator._async_update_data()
+        assert coordinator._client.login.await_count == logins_after_half_an_hour
+
+    @pytest.mark.parametrize(
+        ("error", "unreachable"),
+        [
+            (_rpc_error(grpc.StatusCode.UNAVAILABLE), True),
+            (_rpc_error(grpc.StatusCode.DEADLINE_EXCEEDED), True),
+            (TimeoutError(), True),
+            (_rpc_error(grpc.StatusCode.INTERNAL), False),
+            (RuntimeError("refused"), False),
+        ],
+    )
+    async def test_a_connection_failure_is_reported_as_unreachable(
+        self, error: Exception, unreachable: bool
+    ) -> None:
+        class _Unreachable(UpdateFailed):
+            pass
+
+        coordinator = _make_coordinator()
+        coordinator._spaces_api = MagicMock()
+        coordinator._spaces_api.list_spaces = AsyncMock(side_effect=error)
+        with (
+            patch("custom_components.aegis_ajax.coordinator.UpdateFailedUnreachable", _Unreachable),
+            pytest.raises(UpdateFailed) as exc,
+        ):
+            await coordinator._async_update_data()
+        assert isinstance(exc.value, _Unreachable) is unreachable
 
     @pytest.mark.asyncio
     async def test_update_data_raises_auth_failed_when_token_rejected_and_relogin_invalid(
@@ -1803,6 +1893,24 @@ class TestStreamHandlers:
         assert set(coordinator.devices) == {"d1", "hub-1", "d9"}
         assert "d2" not in coordinator._hts_carried_deactivation_ids
         device_reg.async_remove_device.assert_not_called()
+
+    @pytest.mark.parametrize("hub_id", ["hub-1", ""])
+    @pytest.mark.parametrize(
+        ("space_ids", "left"), [(["s1"], {"d1"}), (["s1", "s2"], {"d1", "cam"})]
+    )
+    def test_complete_snapshot_drops_a_deleted_camera(
+        self, hub_id: str, space_ids: list[str], left: set[str]
+    ) -> None:
+        """A camera has no hub id, so only a single space can tell it is gone."""
+        coordinator = self._make_coordinator_with_stream()
+        coordinator._space_ids = space_ids
+        coordinator.spaces = {"s1": replace(_make_space("s1"), hub_id=hub_id)}
+        camera = replace(_make_device("cam"), hub_id="cam", device_type="video_edge_bullet")
+        coordinator.devices = {"cam": camera}
+
+        coordinator._handle_devices_snapshot([_make_device("d1")], complete_for_space="s1")
+
+        assert set(coordinator.devices) == left
 
     def test_complete_snapshot_for_unknown_space_drops_nothing(self) -> None:
         coordinator = self._make_coordinator_with_stream()
@@ -2901,9 +3009,7 @@ class TestCachedSnapshotStart:
             return_value=[_make_device("fresh-d1")]
         )
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(return_value=[])
+        coordinator._hub_object_api.get_hub_object = AsyncMock(return_value=_hub_info())
         coordinator._start_device_streams = AsyncMock()
         coordinator._start_hts = AsyncMock()
         return coordinator
@@ -2935,6 +3041,16 @@ class TestCachedSnapshotStart:
         assert "fresh-d1" in coordinator.devices
         # Fresh snapshot is persisted so the next restart can warm-start
         coordinator._devices_cache.async_save.assert_awaited_once_with(coordinator.devices)
+
+    async def test_a_refused_device_list_does_not_stop_the_first_start(self) -> None:
+        """Failing setup would repeat the whole start against Ajax every minute."""
+        coordinator = self._coordinator_with_cache(cached=None)
+        coordinator._devices_api.get_devices_snapshot.side_effect = RuntimeError("refused")
+
+        await coordinator._async_update_data()
+
+        assert coordinator.devices == {}
+        coordinator._start_device_streams.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_stream_snapshot_callback_persists_cache(self) -> None:
@@ -3008,13 +3124,13 @@ class TestHubFirmwareRefresh:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(
-            return_value=HubFirmwareUpdateInfo(
-                target_version="2.17.0", state=HUB_FW_STATE_DOWNLOADING
+        coordinator._hub_object_api.get_hub_object = AsyncMock(
+            return_value=_hub_info(
+                firmware=HubFirmwareUpdateInfo(
+                    target_version="2.17.0", state=HUB_FW_STATE_DOWNLOADING
+                )
             )
         )
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(return_value=[])
 
         await coordinator._async_update_data()
 
@@ -3045,9 +3161,7 @@ class TestHubFirmwareRefresh:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(return_value=[])
+        coordinator._hub_object_api.get_hub_object = AsyncMock(return_value=_hub_info())
 
         await coordinator._async_update_data()
 
@@ -3079,18 +3193,18 @@ class TestHubFirmwareRefresh:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(
-            return_value=[
-                DeviceFirmwareUpdateInfo(
-                    device_id="AA11BB22",
-                    target_version="6.62.3",
-                    state=DEVICE_FW_STATE_DOWNLOADING,
-                    progress=30,
-                    is_critical=True,
-                )
-            ]
+        coordinator._hub_object_api.get_hub_object = AsyncMock(
+            return_value=_hub_info(
+                device_firmware=[
+                    DeviceFirmwareUpdateInfo(
+                        device_id="AA11BB22",
+                        target_version="6.62.3",
+                        state=DEVICE_FW_STATE_DOWNLOADING,
+                        progress=30,
+                        is_critical=True,
+                    )
+                ]
+            )
         )
 
         await coordinator._async_update_data()
@@ -3125,16 +3239,16 @@ class TestHubFirmwareRefresh:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(
-            return_value=[
-                DeviceFirmwareUpdateInfo(
-                    device_id="aa11bb22",
-                    target_version="6.62.3",
-                    state=DEVICE_FW_STATE_NOT_STARTED,
-                )
-            ]
+        coordinator._hub_object_api.get_hub_object = AsyncMock(
+            return_value=_hub_info(
+                device_firmware=[
+                    DeviceFirmwareUpdateInfo(
+                        device_id="aa11bb22",
+                        target_version="6.62.3",
+                        state=DEVICE_FW_STATE_NOT_STARTED,
+                    )
+                ]
+            )
         )
 
         await coordinator._async_update_data()
@@ -3160,14 +3274,26 @@ class TestHubFirmwareRefresh:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(return_value=[])
+        coordinator._hub_object_api.get_hub_object = AsyncMock(return_value=_hub_info())
 
         await coordinator._async_update_data()
 
-        coordinator._hub_object_api.get_firmware_info.assert_awaited_once_with("hub-1")
-        coordinator._hub_object_api.get_device_firmware_updates.assert_awaited_once_with("hub-1")
+        coordinator._hub_object_api.get_hub_object.assert_awaited_once_with("hub-1")
+
+    async def test_a_failed_read_keeps_the_pending_updates(self) -> None:
+        """Otherwise a passing error shows "up to date" for an hour."""
+        coordinator = _make_coordinator()
+        coordinator.spaces = {"s1": _make_space("s1")}
+        coordinator.devices = {"aa11": _make_device("aa11")}
+        hub, device = MagicMock(), MagicMock()
+        coordinator.hub_firmware_updates = {"hub-1": hub}
+        coordinator.device_firmware_updates = {"AA11": device, "GONE": MagicMock()}
+        coordinator._hub_object_api.get_hub_object = AsyncMock(side_effect=RuntimeError("boom"))
+
+        await _refresh_hub_objects(coordinator)
+
+        assert coordinator.hub_firmware_updates == {"hub-1": hub}
+        assert coordinator.device_firmware_updates == {"AA11": device}
 
 
 class TestHtsTamperProbeLogging:
@@ -4145,6 +4271,21 @@ class TestManualHubRefresh:
             await coordinator.async_request_manual_refresh("hub-1")
         assert exc.value.translation_key == "manual_refresh_hts_unavailable"
 
+    async def test_a_press_while_connecting_is_translated_and_can_be_repeated(self) -> None:
+        from homeassistant.exceptions import HomeAssistantError
+
+        from custom_components.aegis_ajax.api.hts.client import HtsConnectionError
+
+        coordinator = _make_coordinator()
+        coordinator._hts_client = MagicMock()
+        coordinator._hts_client.request_full_status = AsyncMock(
+            side_effect=[HtsConnectionError("Not connected"), None]
+        )
+        with pytest.raises(HomeAssistantError) as exc:
+            await coordinator.async_request_manual_refresh("hub-1")
+        assert exc.value.translation_key == "manual_refresh_hts_unavailable"
+        await coordinator.async_request_manual_refresh("hub-1")
+
     @pytest.mark.asyncio
     async def test_first_call_dispatches(self) -> None:
         coordinator = _make_coordinator()
@@ -4874,6 +5015,7 @@ class TestBypassConfirm:
         assert "d1" in caplog.text
         assert "338" in caplog.text
         assert "had no effect" in caplog.text
+        assert "Sensor" not in caplog.text  # the name the user gave the device
         # The warning must state the symptom and NOT attribute a cause: the
         # account-permission explanation was disproved on hardware (the same
         # account deactivates the same device from the Ajax app successfully),
@@ -5717,6 +5859,15 @@ class TestOnHtsDeviceKvSpaceSecurity:
         assert coordinator._force_snapshot_refresh is True
         coordinator._security_refresh_debouncer.async_call.assert_called_once()
 
+    def test_two_hubs_in_different_states_do_not_nudge(self) -> None:
+        """Every hub uses the same low ids, so one hub's flag is not a change of the other's."""
+        coordinator = _make_coordinator()
+        coordinator.request_security_snapshot_refresh = MagicMock()
+        for _ in range(3):
+            coordinator._maybe_nudge_space_security("HUB-A", "00000001", {0x06: b"\x01"})
+            coordinator._maybe_nudge_space_security("HUB-B", "00000001", {0x06: b"\x00"})
+        coordinator.request_security_snapshot_refresh.assert_not_called()
+
     def test_disarm_flag_change_nudges_authoritative_refresh(self) -> None:
         coordinator = _make_coordinator()
         coordinator._security_refresh_debouncer = MagicMock()
@@ -6084,11 +6235,14 @@ class TestSimInfoFailureIsDiagnosable:
     @staticmethod
     def _coordinator_with_sim(sim_result: object) -> AjaxCobrandedCoordinator:  # noqa: F821
         coordinator = _make_coordinator()
+        coordinator.spaces = {"s1": _make_space("s1")}
         coordinator._hub_object_api = MagicMock()
         if isinstance(sim_result, Exception):
-            coordinator._hub_object_api.get_sim_info = AsyncMock(side_effect=sim_result)
+            coordinator._hub_object_api.get_hub_object = AsyncMock(side_effect=sim_result)
         else:
-            coordinator._hub_object_api.get_sim_info = AsyncMock(return_value=sim_result)
+            coordinator._hub_object_api.get_hub_object = AsyncMock(
+                return_value=_hub_info(sim=sim_result)
+            )
         return coordinator
 
     @pytest.mark.asyncio
@@ -6098,7 +6252,7 @@ class TestSimInfoFailureIsDiagnosable:
         coordinator = self._coordinator_with_sim(RuntimeError("boom"))
 
         with caplog.at_level(logging.WARNING):
-            await coordinator._fetch_sim_info("hub-1")
+            await _refresh_hub_objects(coordinator)
 
         assert "Failed to read SIM info for hub hub-1" in caplog.text
         assert "RuntimeError" in caplog.text
@@ -6110,11 +6264,11 @@ class TestSimInfoFailureIsDiagnosable:
     @pytest.mark.asyncio
     async def test_repeat_failure_drops_to_debug(self, caplog: pytest.LogCaptureFixture) -> None:
         coordinator = self._coordinator_with_sim(RuntimeError("boom"))
-        await coordinator._fetch_sim_info("hub-1")
+        await _refresh_hub_objects(coordinator)
         caplog.clear()  # drop the first failure's warning
 
         with caplog.at_level(logging.WARNING):
-            await coordinator._fetch_sim_info("hub-1")
+            await _refresh_hub_objects(coordinator)
 
         assert "Failed to read SIM info" not in caplog.text
 
@@ -6126,7 +6280,7 @@ class TestSimInfoFailureIsDiagnosable:
         coordinator = self._coordinator_with_sim(None)
 
         with caplog.at_level(logging.WARNING):
-            await coordinator._fetch_sim_info("hub-1")
+            await _refresh_hub_objects(coordinator)
 
         assert caplog.text == ""
         assert "hub-1" not in coordinator.sim_info
@@ -6136,13 +6290,13 @@ class TestSimInfoFailureIsDiagnosable:
         from custom_components.aegis_ajax.api.hub_object import SimCardInfo
 
         coordinator = self._coordinator_with_sim(RuntimeError("boom"))
-        await coordinator._fetch_sim_info("hub-1")
+        await _refresh_hub_objects(coordinator)
         assert "hub-1" in coordinator._sim_info_failed
 
-        coordinator._hub_object_api.get_sim_info = AsyncMock(
-            return_value=SimCardInfo(active_sim=1, status=2, imei="123456789012345")
+        coordinator._hub_object_api.get_hub_object = AsyncMock(
+            return_value=_hub_info(sim=SimCardInfo(active_sim=1, status=2, imei="123456789012345"))
         )
-        await coordinator._fetch_sim_info("hub-1")
+        await _refresh_hub_objects(coordinator)
 
         assert coordinator.sim_info["hub-1"].imei == "123456789012345"
         # A hub that recovers must be able to warn again if it breaks later.
@@ -6161,9 +6315,7 @@ class TestSimInfoFailureIsDiagnosable:
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.get_devices_snapshot = AsyncMock(return_value=[])
         coordinator._hub_object_api = MagicMock()
-        coordinator._hub_object_api.get_sim_info = AsyncMock(side_effect=RuntimeError("boom"))
-        coordinator._hub_object_api.get_firmware_info = AsyncMock(return_value=None)
-        coordinator._hub_object_api.get_device_firmware_updates = AsyncMock(return_value=[])
+        coordinator._hub_object_api.get_hub_object = AsyncMock(side_effect=RuntimeError("boom"))
 
         await coordinator._async_update_data()
 
@@ -6381,6 +6533,17 @@ class TestReloadForNewDevices:
         coordinator._reload_for_new_devices()
 
         coordinator.hass.config_entries.async_schedule_reload.assert_called_once_with("reload-1")
+
+    def test_a_device_removed_and_paired_again_reloads(self) -> None:
+        coordinator = self._coordinator("reload-4")
+        coordinator.async_set_updated_data = MagicMock()
+        with patch("custom_components.aegis_ajax.coordinator.async_get_registered_device"):
+            coordinator._handle_device_removed("d1")
+        coordinator.devices["d1"] = MagicMock()
+
+        coordinator._reload_for_new_devices()
+
+        coordinator.hass.config_entries.async_schedule_reload.assert_called_once_with("reload-4")
 
     def test_known_devices_do_not_reload(self) -> None:
         coordinator = self._coordinator("reload-2")

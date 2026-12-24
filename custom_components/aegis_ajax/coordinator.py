@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+import grpc
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CALLBACK_TYPE, Context, Event, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
@@ -20,6 +21,7 @@ from homeassistant.helpers.event import async_call_later, async_track_time_inter
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from custom_components.aegis_ajax._compat import UpdateFailedUnreachable
 from custom_components.aegis_ajax.api import devices_parser
 from custom_components.aegis_ajax.api.client import is_client_rejected
 from custom_components.aegis_ajax.api.devices import DevicesApi
@@ -38,6 +40,7 @@ from custom_components.aegis_ajax.api.hub_object import (
     DeviceFirmwareUpdateInfo,
     HubFirmwareUpdateInfo,
     HubObjectApi,
+    HubObjectInfo,
     SimCardInfo,
 )
 from custom_components.aegis_ajax.api.media import AlarmMedia, MediaApi
@@ -50,6 +53,7 @@ from custom_components.aegis_ajax.api.models import Device as DeviceModel
 from custom_components.aegis_ajax.api.security import SecurityApi
 from custom_components.aegis_ajax.api.session import (
     AuthenticationError,
+    InvalidCredentialsError,
     TwoFactorRequiredError,
     log_fingerprint,
 )
@@ -521,6 +525,9 @@ class Actor(NamedTuple):
     context: Context | None = None
 
 
+_REFUSED_LOGIN_RETRY = timedelta(minutes=30)
+
+
 class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(
         self,
@@ -554,11 +561,18 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Device ids the platforms saw at setup; None until they ran (#608).
         self._devices_at_setup: set[str] | None = None
         self._client = client
+        # Login refused for something only the user can fix.
         self._reauth_required = False
+        # time.monotonic() before which a login refused for another reason (a
+        # locked account) is not tried again.
+        self._login_retry_at = 0.0
+        self._login_lock = asyncio.Lock()
         self._on_session_persist = on_session_persist
         self._space_ids = space_ids
         self._spaces_api = SpacesApi(client)
         self._security_api = SecurityApi(client)
+        if commands_only:
+            self._security_api.relogin = self._relogin_for_command
         self._devices_api = DevicesApi(client)
         # Last cloud-video session outcome per device (#322), PII-free, for
         # diagnostics: the experimental path's only feedback channel.
@@ -740,7 +754,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # and no FCM push on no-FCM installs (#284) — so a *change* nudges the
         # authoritative re-read. Tracking the last value avoids re-nudging on
         # every 60s STATUS_BODY probe (which re-reports the same flag).
-        self._space_security_arm_flags: dict[str, int] = {}
+        self._space_security_arm_flags: dict[tuple[str, str], int] = {}
         # Last-seen value of each Button activity-candidate key (#348), keyed by
         # `(device_id_hex, kv_key)`. Only a *change* is logged, so an untouched
         # Button is silent and a quiet window becomes the control case that
@@ -1419,6 +1433,11 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise UpdateFailed(
                     "Ajax rejected this version of the integration; update it and restart"
                 ) from err
+            if isinstance(err, OSError) or (
+                isinstance(err, grpc.aio.AioRpcError)
+                and err.code() in (grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED)
+            ):
+                raise UpdateFailedUnreachable("Could not reach Ajax") from err
             raise UpdateFailed("Error fetching Ajax data") from err
 
     # ------------------------------------------------------------------
@@ -1426,32 +1445,51 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # ------------------------------------------------------------------
 
     async def _ensure_authenticated(self) -> None:
-        """Re-login when the session lost its token. Restore the normal
-        poll interval after a successful re-auth, slow it down to 30 min
-        and raise `ConfigEntryAuthFailed` (surfaces the HA "Reconfigure"
-        banner) when credentials are no longer accepted.
+        """Re-login when the session lost its token, and restore the normal
+        poll interval once that works.
         """
-        if self._reauth_required:
-            self.update_interval = timedelta(minutes=30)
-            raise ConfigEntryAuthFailed("Two-factor authentication required")
         if self._client.session.is_authenticated:
             return
-        try:
-            await self._login_and_persist()
-        except TwoFactorRequiredError as err:
-            self._reauth_required = True
-            self.update_interval = timedelta(minutes=30)
-            _LOGGER.error(
-                "Ajax requires a 2FA code to log in again — triggering reauth so the "
-                "code can be entered."
-            )
-            raise ConfigEntryAuthFailed("Two-factor authentication required") from err
-        except AuthenticationError as err:
-            self.update_interval = timedelta(minutes=30)
-            _LOGGER.error("Authentication failed: %s — triggering reauth.", err)
-            raise ConfigEntryAuthFailed(str(err)) from err
+        await self._login_or_reauth()
         configured = max(MIN_POLL_INTERVAL, min(MAX_POLL_INTERVAL, self._poll_interval))
         self.update_interval = timedelta(seconds=configured)
+
+    async def _login_or_reauth(self) -> None:
+        """Log in, or raise `ConfigEntryAuthFailed` (HA's "Reconfigure" banner).
+
+        A refused login is not repeated on every refresh, whoever asks for it:
+        wrong credentials and 2FA wait for the user, since each attempt can
+        lock the account or replace the 2FA code being typed. Any other refusal
+        may clear by itself and is tried again after 30 min.
+        """
+        if self._reauth_required or time.monotonic() < self._login_retry_at:
+            raise ConfigEntryAuthFailed("Ajax refused the last login")
+        try:
+            await self._login_and_persist()
+        except (TwoFactorRequiredError, AuthenticationError) as err:
+            self._reauth_required = isinstance(
+                err, (TwoFactorRequiredError, InvalidCredentialsError)
+            )
+            if not self._commands_only:
+                # A commands-only account has no poll to slow down.
+                self.update_interval = _REFUSED_LOGIN_RETRY
+            self._login_retry_at = time.monotonic() + _REFUSED_LOGIN_RETRY.total_seconds()
+            _LOGGER.error("Ajax refused the login (%s) — triggering reauth.", err)
+            raise ConfigEntryAuthFailed(str(err)) from err
+
+    async def _relogin_for_command(self, rejected_token: str | None) -> None:
+        """Replace the session Ajax just rejected a command for."""
+        async with self._login_lock:
+            session = self._client.session
+            if session.is_authenticated and session.session_token != rejected_token:
+                return  # another command already did
+            session.clear_session()
+            try:
+                await self._login_or_reauth()
+            except ConfigEntryAuthFailed:
+                if self.config_entry is not None:
+                    self.config_entry.async_start_reauth(self.hass)
+                raise
 
     def _prune_manual_refresh(self) -> None:
         """Drop manual-refresh rate-limit entries for hubs no longer on the
@@ -1482,21 +1520,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "Forcing a fresh login and retrying."
             )
             self._client.session.clear_session()
-            try:
-                await self._login_and_persist()
-            except TwoFactorRequiredError as tfa_err:
-                # Ajax wants a 2FA code, which only the config flow can
-                # collect. Without this branch the error falls through to
-                # the generic `UpdateFailed` handler and HA just keeps
-                # retrying setup — and every retry asks Ajax for a *new*
-                # 2FA code, invalidating the one the user is currently
-                # typing into the reconfigure form. `ConfigEntryAuthFailed`
-                # stops the polling and opens the reauth flow, which does
-                # know how to ask for the code.
-                self._reauth_required = True
-                raise ConfigEntryAuthFailed("Two-factor authentication required") from tfa_err
-            except AuthenticationError as auth_err:
-                raise ConfigEntryAuthFailed(str(auth_err)) from auth_err
+            await self._login_or_reauth()
             all_spaces = await self._spaces_api.list_spaces()
 
         now = asyncio.get_running_loop().time()
@@ -1547,10 +1571,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _maybe_refresh_sim_and_firmware(self, now: float) -> None:
         """Cached once-per-hour fetch of SIM info + pending firmware update
-        per hub. Both ride the same `streamHubObject` snapshot so they share
-        cadence. Firmware always re-runs because a pending update can be
-        cleared between cycles (Ajax-scheduled installs); SIM info is
-        cached after the first successful fetch per hub.
+        per hub, read together from one `streamHubObject` snapshot. A hub that
+        can't be read keeps what it had.
         """
         sim_refresh_interval = 3600.0
         if now - self._sim_info_last_fetch <= sim_refresh_interval:
@@ -1566,14 +1588,21 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not space.hub_id or space.hub_id in seen_hubs:
                 continue
             seen_hubs.add(space.hub_id)
-            if space.hub_id not in self.sim_info:
-                await self._fetch_sim_info(space.hub_id)
-            fw = await self._hub_object_api.get_firmware_info(space.hub_id)
-            if fw is None:
+            info = await self._fetch_hub_object(space.hub_id)
+            if info is None:
+                own = {d.id.upper() for d in self.devices.values() if d.hub_id == space.hub_id}
+                device_updates.update(
+                    {k: v for k, v in self.device_firmware_updates.items() if k in own}
+                )
+                continue
+            if info.sim is not None:
+                self._sim_info_failed.discard(space.hub_id)
+                self.sim_info[space.hub_id] = info.sim
+            if info.firmware is None:
                 self.hub_firmware_updates.pop(space.hub_id, None)
             else:
-                self.hub_firmware_updates[space.hub_id] = fw
-            for dfu in await self._hub_object_api.get_device_firmware_updates(space.hub_id):
+                self.hub_firmware_updates[space.hub_id] = info.firmware
+            for dfu in info.device_firmware:
                 # `.upper()` on write (and on the entity's read): the hex
                 # device id here comes from `streamHubObject` while the
                 # entities key off `Device.id` from the devices snapshot —
@@ -1582,29 +1611,23 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.device_firmware_updates = device_updates
         self._sim_info_last_fetch = now
 
-    async def _fetch_sim_info(self, hub_id: str) -> None:
-        """Read a hub's SIM info once, and say out loud when it can't be read.
+    async def _fetch_hub_object(self, hub_id: str) -> HubObjectInfo | None:
+        """Read a hub's SIM and firmware; `None` when nothing could be read.
 
         The IMEI sensor is only created for hubs present in `sim_info`, so a
-        failure here means the entity silently never appears — and if it was
-        created on an earlier boot it stays `unavailable` forever, because
-        Home Assistant does not evict entities a platform stops offering.
-        That is the whole of #379, and it used to be invisible: the read
-        swallowed every exception into a DEBUG line that named neither the
-        cause nor the gRPC status code.
-
-        First failure per hub is a warning naming the cause; repeats drop to
-        debug so a hub that can never report a SIM doesn't fill the log.
-        A hub that simply has no modem returns `None` without raising and is
-        not an error — it is logged once at debug and nothing is created.
+        failure here means the entity silently never appears, and one created on
+        an earlier boot stays `unavailable` forever, because Home Assistant does
+        not evict entities a platform stops offering (#379). Hence a warning
+        naming the cause for a hub whose SIM was never read; repeats, and
+        failures once it is known, drop to debug.
         """
         try:
-            sim = await self._hub_object_api.get_sim_info(hub_id)
+            return await self._hub_object_api.get_hub_object(hub_id)
         except Exception as exc:  # noqa: BLE001
-            first_failure = hub_id not in self._sim_info_failed
+            warn = hub_id not in self.sim_info and hub_id not in self._sim_info_failed
             self._sim_info_failed.add(hub_id)
             _LOGGER.log(
-                logging.WARNING if first_failure else logging.DEBUG,
+                logging.WARNING if warn else logging.DEBUG,
                 "Failed to read SIM info for hub %s: %s%s",
                 hub_id,
                 self._describe_rpc_error(exc),
@@ -1613,18 +1636,11 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "from an earlier start will stay unavailable, until a read "
                     "succeeds. Further failures for this hub are logged at debug "
                     "level."
-                    if first_failure
+                    if warn
                     else ""
                 ),
             )
-            return
-
-        if sim:
-            self._sim_info_failed.discard(hub_id)
-            self.sim_info[hub_id] = sim
-            return
-
-        _LOGGER.debug("Hub %s reported no SIM section; no IMEI sensor will be created", hub_id)
+            return None
 
     async def _maybe_refresh_rooms(self, now: float) -> None:
         """Cached once-per-hour room + groups refresh via the heavier
@@ -1918,14 +1934,13 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # until one is actually established; users paste it into
                 # issues and a wrong cause sends them chasing permissions.
                 _LOGGER.warning(
-                    "Bypass %s for device %s (%s) was accepted by the hub, but a "
+                    "Bypass %s for device %s was accepted by the hub, but a "
                     "read-back still reports the device as %s — the command had no "
                     "effect. Deactivating the device from the Ajax app does work; "
                     "why the command path is ignored is still being investigated, "
                     "see https://github.com/bvis/aegis-hass/issues/338",
                     "enable" if expected else "disable",
                     device_id,
-                    device.name,
                     "deactivated" if actual else "active",
                 )
         finally:
@@ -1996,7 +2011,13 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             initial_devices: dict[str, Device] = {}
             for space_id in self.spaces:
-                space_devices = await self._devices_api.get_devices_snapshot(space_id)
+                try:
+                    space_devices = await self._devices_api.get_devices_snapshot(space_id)
+                except RuntimeError as err:
+                    # Refused, not unreachable: retrying the whole setup would
+                    # ask far more. The stream brings these devices when it can.
+                    _LOGGER.warning("Space %s starts without its devices: %s", space_id, err)
+                    continue
                 for device in space_devices:
                     initial_devices[device.id] = device
             self.devices = initial_devices
@@ -2376,8 +2397,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # (#527). It is still a security-object row: swallow it.
             return True
         arm = kv[0x06][0]
-        previous = self._space_security_arm_flags.get(device_id_hex)
-        self._space_security_arm_flags[device_id_hex] = arm
+        previous = self._space_security_arm_flags.get((hub_id, device_id_hex))
+        self._space_security_arm_flags[(hub_id, device_id_hex)] = arm
         if previous is not None and previous != arm:
             _LOGGER.debug(
                 "Space security object %s arm flag 0x06 %02X->%02X on hub %s: "
@@ -3221,7 +3242,15 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_placeholders={"seconds": str(wait)},
             )
         self._last_manual_refresh[hub_id] = now
-        await self._hts_client.request_full_status(hub_id)
+        try:
+            await self._hts_client.request_full_status(hub_id)
+        except HtsConnectionError as exc:
+            # Nothing was sent, so the press doesn't use up the wait.
+            self._last_manual_refresh.pop(hub_id, None)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="manual_refresh_hts_unavailable",
+            ) from exc
 
     def _handle_hts_disconnect(self, *, reconnect: bool = True) -> None:
         """Drop the live HTS client; preserve cached snapshots (#146).
@@ -3277,9 +3306,11 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.hass.async_create_background_task(self._start_hts(), "aegis_ajax HTS reconnect")
 
     def _clear_hts_chronic_failure(self) -> None:
-        """Called when HTS reconnects successfully — drop any active Repair."""
-        if self._hts_first_failure_at is None:
-            return
+        """Called when HTS reconnects successfully — drop any active Repair.
+
+        Always, not only after a failure seen here: the Repair may have been
+        raised before a reload.
+        """
         self._hts_first_failure_at = None
         for space_id in self._space_ids:
             async_clear_hts_chronic_failure(self.hass, space_id=space_id)
@@ -3298,9 +3329,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         hours_offline=int(hours),
                     )
             else:
-                if space_id in self._first_offline_at:
-                    self._first_offline_at.pop(space_id, None)
-                    async_clear_hub_offline(self.hass, space_id=space_id)
+                self._first_offline_at.pop(space_id, None)
+                async_clear_hub_offline(self.hass, space_id=space_id)
 
     async def _start_device_streams(self) -> None:
         """Start persistent device streams for all spaces."""
@@ -3971,12 +4001,18 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if complete_for_space is not None:
             space = self.spaces.get(complete_for_space)
             hub_id = space.hub_id if space is not None else None
-            if hub_id:
+            # Cameras and recorders carry no hub id. With a single space they
+            # can only be from this one; with several there is no telling.
+            own_video = space is not None and len(self._space_ids) == 1
+            if hub_id or own_video:
                 snapshot_ids = {device.id for device in devices}
                 stale_ids = [
                     device_id
                     for device_id, device in self.devices.items()
-                    if device.hub_id == hub_id
+                    if (
+                        (hub_id and device.hub_id == hub_id)
+                        or (own_video and device.device_type.startswith("video_edge"))
+                    )
                     and device_id not in snapshot_ids
                     and not device.device_type.startswith("hub")
                 ]
@@ -4117,6 +4153,9 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         snapshot re-adds the device and its entities return on reload.
         """
         device = self.devices.pop(device_id, None)
+        if self._devices_at_setup is not None:
+            # Its entities go with it: paired again, it is a new device.
+            self._devices_at_setup.discard(device_id)
         self._hts_carried_deactivation_ids.discard(device_id)
         device_reg = dr.async_get(self.hass)
         reg_device = async_get_registered_device(device_reg, (DOMAIN, device_id), self.entry_id)
