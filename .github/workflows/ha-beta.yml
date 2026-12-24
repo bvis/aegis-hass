@@ -44,7 +44,8 @@ jobs:
             # The tests need the Home Assistant test harness, and each release of it
             # pins one core. Take the newest release (it follows every core, beta
             # included, within about a day), or the one built for HA_VERSION. With
-            # none built for HA_VERSION, the newest one stands in for it below.
+            # none built for a HA_VERSION newer than them all, the newest one stands in
+            # for it below.
             read -r PHCC CORE <<<"$(python3 -c "
           import json, os, urllib.request
           from packaging.version import Version
@@ -52,7 +53,8 @@ jobs:
           releases = json.load(urllib.request.urlopen(url + \"/json\"))[\"releases\"]
           wanted = os.environ.get(\"HA_VERSION\")
           newest = None
-          for v in sorted((v for v, f in releases.items() if f), key=Version, reverse=True)[:60]:
+          usable = (v for v, f in releases.items() if f and not all(x[\"yanked\"] for x in f))
+          for v in sorted(usable, key=Version, reverse=True)[:60]:
               deps = json.load(urllib.request.urlopen(f\"{url}/{v}/json\"))[\"info\"][\"requires_dist\"]
               core = next(d.split(\"==\")[1] for d in deps if d.startswith(\"homeassistant==\"))
               newest = newest or (v, core)
@@ -60,9 +62,11 @@ jobs:
                   print(v, core)
                   break
           else:
-              print(*newest)
+              # Only a core newer than every harness release borrows the newest one.
+              if newest and Version(wanted) > Version(newest[1]):
+                  print(*newest)
           ")"
-            if [ -z "$PHCC" ]; then echo "No test harness release found"; exit 1; fi
+            if [ -z "$PHCC" ]; then echo "No test harness release for homeassistant==$HA_VERSION among the newest 60"; exit 1; fi
             ASKED=$HA_VERSION
             HA_VERSION=$CORE
             if [ -n "$ASKED" ] && [ "$ASKED" != "$CORE" ]; then
