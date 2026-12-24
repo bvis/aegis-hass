@@ -2,9 +2,10 @@ name: Newest HA core
 
 # The CI workflow tests against the newest *stable* core, which is what users
 # run today. This one tests against the newest core, beta included, that Home
-# Assistant's test harness has a release for and, when the harness lags, then
-# against the newest core on PyPI too. Each is installed under that core's own
-# package_constraints.txt exactly as Home Assistant would install us. A beta
+# Assistant's test harness has a release for, installed under that core's own
+# package_constraints.txt exactly as Home Assistant would install us. When the
+# harness lags, a second run puts the newest core on PyPI next to that older
+# harness, bridged by scripts/pytest_ahead_of_harness.py. A beta
 # lands about a week before each stable and
 # can move pins under us (2026.10 took protobuf from 6 to 7 and swapped
 # voluptuous for probatio), so the daily run turns that into a red build while
