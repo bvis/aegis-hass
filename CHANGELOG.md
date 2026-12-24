@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.36.2] - unreleased
 
-**No rush:** the hub's monitoring-station sensor now follows the hub in real time, the EN54 FireProtect (Heat/Smoke) detector is recognised, and the empty Aegis labels get their entities. If you use the Intrusion Alarm + Capture or Low Battery blueprint without picking the entities yourself, re-import it after updating. Install it whenever it suits you.
+**No rush:** the hub's monitoring-station sensor now follows the hub in real time, the EN54 FireProtect (Heat/Smoke) detector is recognised, and the empty Aegis labels get their entities. Every blueprint except Connectivity Loss Escalation changed: re-import the ones you use after updating. Install it whenever it suits you.
 
 ### Added
 - **EN54 FireProtect (Heat/Smoke) Jeweller (#742).** It showed up as an "Unknown" device with no alarm sensors. It now has its name and the smoke and heat sensors the other FireProtect detectors get. Thanks @JPromi for the diagnostics.
