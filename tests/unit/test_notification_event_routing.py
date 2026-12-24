@@ -86,6 +86,26 @@ def test_only_a_push_dispatched_too_long_ago_is_stale(encoded: str, stale: bool)
         assert _listener()._is_stale_push(encoded) is stale
 
 
+def test_a_push_that_comes_with_photos_can_be_stale_too() -> None:
+    dispatch = event_pb2.PushNotificationDispatchEvent()
+    stamp = dispatch.media_enriched_notification.notification.server_timestamp
+    stamp.seconds = int(_NOW - STALE_PUSH_THRESHOLD_SECONDS - 1)
+    encoded = base64.b64encode(dispatch.SerializeToString()).decode()
+    with patch.object(module.time, "time", return_value=_NOW):
+        assert _listener()._is_stale_push(encoded) is True
+
+
+@pytest.mark.parametrize("event_type", ["motion", "vibration", "tilt"])
+@pytest.mark.parametrize("transition", ["triggered", "recovered"])
+def test_a_recovery_does_not_turn_a_sensor_on(event_type: str, transition: str) -> None:
+    listener = _listener("space-1")
+    listener._coordinator.devices = {"D1": MagicMock()}
+    listener._dispatch_event_to_device(
+        event_type, {"device_id": "D1", "transition": transition}, _RAW, "space-1"
+    )
+    assert bool(_dispatched(listener)) is (transition == "triggered")
+
+
 def test_the_fraction_of_a_second_of_the_dispatch_time_is_not_ignored() -> None:
     # A quarter of a second past the limit by whole seconds, but the push was
     # dispatched half a second into its second: still fresh.
@@ -281,16 +301,12 @@ def test_a_push_of_a_space_that_is_not_set_up_is_ignored_whole(
     configured: tuple[str, ...], named: str, ignored: bool
 ) -> None:
     listener = _listener(*configured)
-    pending = MagicMock(done=MagicMock(return_value=False))
-    listener._photo_callbacks["D1"] = pending
     with (
         patch.object(module.time, "time", return_value=_NOW),
         patch.object(listener, "_parse_and_fire_event") as parse,
-        patch.object(listener, "_resolve_future_on_loop") as resolve,
     ):
         listener._on_notification({"ENCODED_DATA": _named(named)}, "pid")
     assert parse.called is not ignored
-    resolve.assert_not_called()
     refreshed = listener._hass.loop.call_soon_threadsafe.called
     assert refreshed is not ignored
     # Either way it shows that pushes arrive.

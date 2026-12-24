@@ -45,6 +45,13 @@ class TestLogbookDescriptions:
         assert result[LOGBOOK_ENTRY_NAME] == "Keypad"
         assert result[LOGBOOK_ENTRY_MESSAGE] == "armed"
 
+    def test_a_recovery_reads_as_restored(self) -> None:
+        handler = self._get_handler()
+        result = handler(_make_event("fire", device_name="Kitchen", transition="recovered"))
+        assert result[LOGBOOK_ENTRY_MESSAGE].endswith("— restored")
+        result = handler(_make_event("arm", device_name="Keypad", transition="recovered"))
+        assert result[LOGBOOK_ENTRY_MESSAGE] == "armed"
+
     def test_disarm_event(self) -> None:
         handler = self._get_handler()
         result = handler(_make_event("disarm", device_name="App User"))

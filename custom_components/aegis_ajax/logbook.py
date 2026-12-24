@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import Event, callback
 
 from custom_components.aegis_ajax.const import DOMAIN
+from custom_components.aegis_ajax.notification_event_parser import is_recovery
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -117,6 +118,8 @@ def async_describe_events(
             message = template.format(device_name=device_name)
         if room_name:
             message += f" ({room_name})"
+        if is_recovery(event_type, data):
+            message += " — restored"
         if isinstance(raw_tag, str) and raw_tag.endswith(_MALFUNCTION_TAG_SUFFIX):
             message += _MALFUNCTION_SUFFIX
 

@@ -95,7 +95,6 @@ class TestNotificationListener:
         listener = AjaxNotificationListener(hass=hass, coordinator=coordinator, **_FCM_KWARGS)
         assert listener._coordinator is coordinator
         assert listener._push_client is None
-        assert listener._photo_callbacks == {}
         assert listener._notification_id_callbacks == {}
         assert listener._last_notification_id is None
 
@@ -113,46 +112,6 @@ class TestNotificationListener:
         hass.loop.call_soon_threadsafe.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_on_notification_extracts_photo_url(self) -> None:
-        """ENCODED_DATA with an HTTPS URL resolves pending photo futures.
-
-        Resolution must be marshaled to the event loop (#274):
-        `_on_notification` runs on the FCM worker thread and
-        `Future.set_result` is loop-only.
-        """
-        hass = MagicMock()
-        hass.loop = MagicMock()
-        hass.loop.is_running.return_value = True
-        scheduled: list[tuple[Any, tuple[Any, ...]]] = []
-        hass.loop.call_soon_threadsafe.side_effect = lambda func, *args: scheduled.append(
-            (func, args)
-        )
-        coordinator = MagicMock()
-
-        listener = AjaxNotificationListener(hass=hass, coordinator=coordinator, **_FCM_KWARGS)
-
-        # Create a pending future
-        loop = asyncio.get_running_loop()
-        future: asyncio.Future[str | None] = loop.create_future()
-        listener._photo_callbacks["dev-1"] = future
-
-        # Build a fake ENCODED_DATA containing an HTTPS URL
-        raw_bytes = b"\x08\x01" + b"https://app.prod.ajax.systems/photo/test.jpg" + b"\x00"
-        encoded = base64.b64encode(raw_bytes).decode()
-
-        listener._on_notification({"ENCODED_DATA": encoded}, "persistent-2")
-
-        # The (simulated) worker thread must not resolve the future inline.
-        assert not future.done()
-
-        # Run what the worker scheduled onto the loop.
-        for func, args in scheduled:
-            func(*args)
-
-        assert future.result() == "https://app.prod.ajax.systems/photo/test.jpg"
-        assert listener._photo_callbacks == {}
-
-    @pytest.mark.asyncio
     async def test_on_notification_bad_encoded_data_does_not_raise(self) -> None:
         """Invalid ENCODED_DATA is silently ignored."""
         hass = MagicMock()
@@ -165,44 +124,6 @@ class TestNotificationListener:
         listener._on_notification({"ENCODED_DATA": "not-valid-base64!!!"}, "persistent-3")
         # Should not raise
         hass.loop.call_soon_threadsafe.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_wait_for_photo_url_resolved_by_push(self) -> None:
-        """wait_for_photo_url returns URL when push arrives."""
-        hass = MagicMock()
-        hass.loop = MagicMock()
-        hass.loop.is_running.return_value = True
-        # Route worker-thread dispatches onto the real test loop so the
-        # marshaled future resolution (#274) actually executes.
-        real_loop = asyncio.get_running_loop()
-        hass.loop.call_soon_threadsafe.side_effect = lambda func, *args: real_loop.call_soon(
-            func, *args
-        )
-        coordinator = MagicMock()
-
-        listener = AjaxNotificationListener(hass=hass, coordinator=coordinator, **_FCM_KWARGS)
-
-        raw_bytes = b"https://app.prod.ajax.systems/photo/cam.jpg"
-        encoded = base64.b64encode(raw_bytes).decode()
-
-        async def _trigger_push() -> None:
-            await asyncio.sleep(0)
-            listener._on_notification({"ENCODED_DATA": encoded}, "pid-1")
-
-        asyncio.ensure_future(_trigger_push())
-        result = await listener.wait_for_photo_url("dev-1", timeout=2.0)
-        assert result == "https://app.prod.ajax.systems/photo/cam.jpg"
-
-    @pytest.mark.asyncio
-    async def test_wait_for_photo_url_timeout(self) -> None:
-        """wait_for_photo_url returns None on timeout."""
-        hass = MagicMock()
-        coordinator = MagicMock()
-        listener = AjaxNotificationListener(hass=hass, coordinator=coordinator, **_FCM_KWARGS)
-
-        result = await listener.wait_for_photo_url("dev-99", timeout=0.05)
-        assert result is None
-        assert "dev-99" not in listener._photo_callbacks
 
     @pytest.mark.asyncio
     async def test_stop_when_no_client(self) -> None:
@@ -3969,9 +3890,8 @@ class TestFcmStuckPushRepair:
         assert listener._death_repeat_count == 0
 
     @pytest.mark.asyncio
-    async def test_healthy_run_without_a_streak_clears_nothing(self) -> None:
-        """No Repair was raised, so there is nothing to delete — don't churn
-        the issue registry on every healthy supervision tick."""
+    async def test_healthy_run_clears_a_repair_raised_before_a_reload(self) -> None:
+        """A reload starts a new listener: its count is zero, the card is still there."""
         listener = self._make_listener()
         alive = MagicMock()
         alive.do_listen = True
@@ -3980,7 +3900,44 @@ class TestFcmStuckPushRepair:
         listener._fcm_client_started_at = 0.0
         with patch("custom_components.aegis_ajax.notification.async_clear_fcm_push_stuck") as clr:
             await listener._async_supervise_push_client(now=1800.0)
-        clr.assert_not_called()
+        clr.assert_called_once_with(listener._hass, entry_id="entry-x")
+
+    @pytest.mark.asyncio
+    async def test_push_notices_go_when_the_credentials_are_removed(self) -> None:
+        listener = AjaxNotificationListener(
+            hass=MagicMock(),
+            coordinator=MagicMock(),
+            **{**_FCM_KWARGS, "fcm_api_key": ""},
+            entry_id="entry-x",
+        )
+        with (
+            patch("custom_components.aegis_ajax.notification.async_clear_fcm_push_stuck") as stuck,
+            patch("custom_components.aegis_ajax.notification.async_clear_fcm_never_delivered") as n,
+        ):
+            await listener.async_start()
+        stuck.assert_called_once_with(listener._hass, entry_id="entry-x")
+        n.assert_called_once_with(listener._hass, entry_id="entry-x")
+
+    @pytest.mark.asyncio
+    async def test_a_client_that_starts_clears_the_rejected_credentials_notice(self) -> None:
+        """One failed start, such as a network blip, raises it."""
+        listener = self._make_listener()
+        with patch(
+            "custom_components.aegis_ajax.notification.async_clear_fcm_credentials_invalid"
+        ) as clr:
+            await self._start_client(listener)
+        clr.assert_called_once_with(listener._hass, entry_id="entry-x")
+
+    def test_the_unnamed_group_warning_masks_names(self, caplog: pytest.LogCaptureFixture) -> None:
+        listener = self._make_listener()
+        with patch.object(
+            listener,
+            "_extract_event_from_proto",
+            return_value=("arm", {"raw_tag": "space_group_armed"}),
+        ):
+            listener._parse_and_fire_event(base64.b64encode(b"\x0a\x05Alice").decode())
+        assert "hex, text masked" in caplog.text
+        assert b"Alice".hex() not in caplog.text
 
     @pytest.mark.asyncio
     async def test_no_entry_id_skips_the_repair_but_still_logs(

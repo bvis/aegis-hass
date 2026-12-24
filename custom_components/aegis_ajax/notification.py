@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import inspect
 import logging
-import re
 import time
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
 
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -215,7 +214,6 @@ class AjaxNotificationListener:
             hass, STORAGE_VERSION, fcm_store_key(REJECTED_STORAGE_KEY, entry_id)
         )
         self._credentials: dict[str, Any] | None = None
-        self._photo_callbacks: dict[str, asyncio.Future[str | None]] = {}
         self._notification_id_callbacks: dict[str, asyncio.Future[str | None]] = {}
         self._last_notification_id: str | None = None
         # notification_id → time.monotonic() of first sighting; used to suppress
@@ -353,6 +351,10 @@ class AjaxNotificationListener:
             async_clear_fcm_credentials_invalid(self._hass, entry_id=self._entry_id)
             async_clear_fcm_credentials_malformed(self._hass, entry_id=self._entry_id)
         if not self._fcm_api_key:
+            # Without credentials nothing below runs that could retire these.
+            if self._entry_id:
+                async_clear_fcm_push_stuck(self._hass, entry_id=self._entry_id)
+                async_clear_fcm_never_delivered(self._hass, entry_id=self._entry_id)
             # Opt-out (#252): a user who deliberately runs without push set the
             # `disable_push_warning` option. Don't nag (no WARNING, no Repair),
             # and clear any card raised on a prior start so it doesn't linger.
@@ -545,7 +547,7 @@ class AjaxNotificationListener:
                 else:
                     registerer = FcmRegister(config=fcm_config)
                 # register() may be sync or async depending on library version
-                if asyncio.iscoroutinefunction(registerer.register):
+                if inspect.iscoroutinefunction(registerer.register):
                     raw_result: Any = await registerer.register()  # noqa: ANN401
                 else:
                     raw_result = await self._hass.async_add_executor_job(registerer.register)
@@ -717,7 +719,7 @@ class AjaxNotificationListener:
             )
             # Contain undecodable push frames before any can arrive (#373).
             install_fcm_decrypt_guard(self._push_client)
-            if asyncio.iscoroutinefunction(self._push_client.start):
+            if inspect.iscoroutinefunction(self._push_client.start):
                 await self._push_client.start()
             else:
                 await self._hass.async_add_executor_job(self._push_client.start)
@@ -729,6 +731,8 @@ class AjaxNotificationListener:
             if register_repair_on_failure and self._entry_id:
                 async_register_fcm_credentials_invalid(self._hass, entry_id=self._entry_id)
             return False
+        if self._entry_id:
+            async_clear_fcm_credentials_invalid(self._hass, entry_id=self._entry_id)
         return True
 
     def _start_push_client_supervisor(self) -> None:
@@ -829,11 +833,11 @@ class AjaxNotificationListener:
 
     def _clear_stuck_push_state(self) -> None:
         """Retire the death streak and its Repair after a healthy run."""
-        had_streak = self._death_repeat_count >= FCM_STUCK_TERMINATION_THRESHOLD
         self._death_persistent_id = None
         self._death_repeat_count = 0
         self._stuck_recovery_done = False
-        if had_streak and self._entry_id:
+        # Always: a reload starts a new listener whose count is zero.
+        if self._entry_id:
             async_clear_fcm_push_stuck(self._hass, entry_id=self._entry_id)
 
     def _schedule_fcm_restart(self, now: float) -> float:
@@ -976,7 +980,7 @@ class AjaxNotificationListener:
                 encoded_data = data_field
 
         # Drop FCM replays of pushes Ajax dispatched in a prior session (#174).
-        # Done before any side effect — photo-URL futures and notif_id dedupe
+        # Done before any side effect — capture futures and notif_id dedupe
         # state must stay untouched by a stale replay. Fail-open: pushes whose
         # `server_timestamp` we can't recover fall through unchanged so a
         # parser miss never silences a real event.
@@ -996,51 +1000,6 @@ class AjaxNotificationListener:
             self._last_push_at = time.monotonic()
             self._note_push_delivered()
             return
-
-        if encoded_data:
-            try:
-                raw = base64.b64decode(encoded_data)
-                # Search for HTTPS URLs in the decoded protobuf
-                urls = re.findall(rb'https://[^\x00-\x1f\x7f-\x9f"\'\\]+', raw)
-                for raw_url in urls:
-                    photo_url = raw_url.decode("utf-8", errors="ignore")
-                    parsed = urlparse(photo_url)
-                    is_ajax = parsed.hostname and parsed.hostname.endswith(".ajax.systems")
-                    # Anchor S3 to the real bucket host (SSRF — a substring would
-                    # also accept `hubs-uploaded-resources.attacker.com`).
-                    is_s3 = (
-                        parsed.hostname
-                        and "hubs-uploaded-resources" in parsed.hostname
-                        and parsed.hostname.endswith(".amazonaws.com")
-                    )
-                    if not is_ajax and not is_s3:
-                        _LOGGER.debug("Rejected photo URL from unexpected domain")
-                        continue
-                    # Log host + path only — the query string carries the S3
-                    # signature (X-Amz-Signature, …) which grants object read.
-                    _LOGGER.debug(
-                        "Extracted photo URL from push: %s%s", parsed.hostname or "?", parsed.path
-                    )
-                    # Resolve the photo future for the matching device
-                    resolved = False
-                    for device_id, future in list(self._photo_callbacks.items()):
-                        if not future.done() and device_id.upper() in photo_url.upper():
-                            self._resolve_future_on_loop(
-                                self._photo_callbacks, device_id, photo_url
-                            )
-                            resolved = True
-                            break
-                    if not resolved:
-                        # Fallback: resolve first pending (single-device case)
-                        for device_id, future in list(self._photo_callbacks.items()):
-                            if not future.done():
-                                self._resolve_future_on_loop(
-                                    self._photo_callbacks, device_id, photo_url
-                                )
-                                break
-                    break
-            except Exception:
-                _LOGGER.debug("Failed to parse ENCODED_DATA from push")
 
         # Extract notification_id for photo URL retrieval
         notif_id: str | None = None
@@ -1217,32 +1176,20 @@ class AjaxNotificationListener:
         """Return True when an FCM push carries a `Notification.server_timestamp`
         older than `STALE_PUSH_THRESHOLD_SECONDS`.
 
-        Parses just the top-level `PushNotificationDispatchEvent` to recover
-        the timestamp Ajax stamped at dispatch time. Any decode error, a
-        non-`notification` oneof, or a missing `server_timestamp` returns
-        False — the caller treats the push as fresh so a parser miss never
+        Both push shapes count: an alarm push can come with its photos (the
+        media-enriched one). Any decode error or a missing `server_timestamp`
+        returns False — the caller treats the push as fresh so a parser miss never
         silences a real event (#174 fail-open).
         """
         try:
-            from systems.ajax.api.ecosystem.v2.communicationsvc.mobile.service.push_notification_dispatch import (  # noqa: PLC0415, E501
-                event_pb2,
+            notification = notification_event_parser._dispatch_notification(
+                base64.b64decode(encoded_data)
             )
-        except ImportError:
-            return False
-        try:
-            raw = base64.b64decode(encoded_data)
         except Exception:
             return False
-        try:
-            dispatch = event_pb2.PushNotificationDispatchEvent()
-            dispatch.ParseFromString(raw)
-        except Exception:
+        if notification is None or not notification.HasField("server_timestamp"):
             return False
-        if dispatch.WhichOneof("push") != "notification":
-            return False
-        if not dispatch.notification.HasField("server_timestamp"):
-            return False
-        ts = dispatch.notification.server_timestamp
+        ts = notification.server_timestamp
         # `Timestamp.seconds` + `.nanos` → POSIX seconds. Compare against
         # `time.time()` (wall clock) — `time.monotonic` would be wrong here
         # because the FCM timestamp is absolute.
@@ -1293,19 +1240,6 @@ class AjaxNotificationListener:
             return True
         self._recent_notification_ids[notif_id] = now
         return False
-
-    async def wait_for_photo_url(self, device_id: str, timeout: float = 15.0) -> str | None:
-        """Wait for a photo URL to arrive via push notification."""
-        loop = asyncio.get_running_loop()
-        future: asyncio.Future[str | None] = loop.create_future()
-        self._photo_callbacks[device_id] = future
-        try:
-            return await asyncio.wait_for(future, timeout=timeout)
-        except TimeoutError:
-            _LOGGER.debug("Timeout waiting for photo URL from push")
-            return None
-        finally:
-            self._photo_callbacks.pop(device_id, None)
 
     async def wait_for_notification_id(self, device_id: str, timeout: float = 15.0) -> str | None:
         """Wait for a notification_id to arrive via push notification after photo capture."""
@@ -1373,9 +1307,9 @@ class AjaxNotificationListener:
                         _LOGGER.warning(
                             "Group push %s parsed without group_id; "
                             "per-group panel will only update on next poll. "
-                            "Raw payload (hex, capped 2048 bytes): %s",
+                            "Raw payload (hex, text masked, capped 2048 bytes): %s",
                             event_data.get("raw_tag"),
-                            raw[:2048].hex(),
+                            _redact_printable(raw[:2048]),
                         )
                 category = notification_event_parser.extract_category(raw)
                 if category:
@@ -1526,6 +1460,8 @@ class AjaxNotificationListener:
         debug capture shows it without another code round-trip.
         """
         if event_type not in (DOORBELL_EVENT_TYPE, MOTION_EVENT_TYPE, *_PUSH_ALERT_STATUS_KEYS):
+            return
+        if notification_event_parser.is_recovery(event_type, event_data):
             return
 
         devices = getattr(self._coordinator, "devices", {}) or {}

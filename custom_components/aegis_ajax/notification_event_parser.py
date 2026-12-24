@@ -17,15 +17,19 @@ from __future__ import annotations
 import base64
 import logging
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from custom_components.aegis_ajax.const import (
     HUB_EVENT_TAG_MAP,
+    SECURITY_STATE_EVENT_TYPES,
     SMARTLOCK_EVENT_TAG_MAP,
     SPACE_EVENT_TAG_MAP,
     TAG_PRIORITY,
     VIDEO_EVENT_TAG_MAP,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 # Logger name is pinned to the original `notification` module (not __name__) so
 # DEBUG output keeps its existing namespace — the listener and caplog-based
@@ -180,6 +184,14 @@ def _dispatch_notification(raw: bytes) -> Any | None:  # noqa: ANN401
     if push_case == "media_enriched_notification":
         return dispatch.media_enriched_notification.notification
     return None
+
+
+def is_recovery(event_type: str, data: Mapping[str, Any]) -> bool:
+    """True when the push says a detector or device is back to normal.
+
+    It carries the same event type as the incident. An arm or disarm is never one.
+    """
+    return data.get("transition") == "recovered" and event_type not in SECURITY_STATE_EVENT_TYPES
 
 
 def extract_space_id(raw: bytes) -> str | None:

@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
+
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    MockEntityPlatform,
+    async_capture_events,
+)
 
 from custom_components.aegis_ajax.api.models import Device
 from custom_components.aegis_ajax.const import (
     ALL_EVENT_TYPES,
+    DOMAIN,
     HUB_EVENT_TAG_MAP,
     RAW_TAG_TO_SECURITY_STATE,
     DeviceState,
@@ -18,6 +28,9 @@ from custom_components.aegis_ajax.event import (
     AjaxSecurityEvent,
     async_setup_entry,
 )
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 
 class TestAjaxSecurityEvent:
@@ -57,7 +70,7 @@ class TestAjaxSecurityEvent:
             "alarm", {"raw_tag": "intrusion_alarm", "transition": "triggered"}
         )
         entity.async_write_ha_state.assert_called_once()
-        entity.hass.bus.async_fire.assert_called_once()
+        entity.coordinator.hass.bus.async_fire.assert_called_once()
 
     def test_bus_event_fires_before_the_state_is_written(self) -> None:
         # #659: the activity view names as the cause whatever was recorded
@@ -68,7 +81,7 @@ class TestAjaxSecurityEvent:
         entity._trigger_event = MagicMock()
         entity.async_write_ha_state = MagicMock(side_effect=lambda: calls.append("state"))
         entity.hass = MagicMock()
-        entity.hass.bus.async_fire.side_effect = lambda *_a, **_k: calls.append("bus")
+        entity.coordinator.hass.bus.async_fire.side_effect = lambda *_a, **_k: calls.append("bus")
 
         entity.handle_event("disarm", {"device_name": "Ana"})
 
@@ -110,7 +123,7 @@ class TestAjaxSecurityEvent:
         entity._trigger_event.assert_called_once_with("door_open", data)
         entity.async_write_ha_state.assert_called_once()
         # Verify bus event fired with correct data
-        fire_call = entity.hass.bus.async_fire.call_args
+        fire_call = entity.coordinator.hass.bus.async_fire.call_args
         assert fire_call[0][0] == "aegis_ajax_event"
         assert fire_call[0][1]["event_type"] == "door_open"
         assert fire_call[0][1]["device_name"] == "HALLWAY"
@@ -127,7 +140,7 @@ class TestAjaxSecurityEvent:
 
         entity.handle_event("arm", {"raw_tag": "space_armed"})
 
-        fire_call = entity.hass.bus.async_fire.call_args
+        fire_call = entity.coordinator.hass.bus.async_fire.call_args
         assert fire_call[0][1]["hub_id"] == "hub-1"
         assert fire_call[0][1]["space_id"] == "space-1"
 
@@ -142,7 +155,7 @@ class TestAjaxSecurityEvent:
 
         entity.handle_event("arm", {"hub_id": "spoofed", "space_id": "spoofed"})
 
-        fire_call = entity.hass.bus.async_fire.call_args
+        fire_call = entity.coordinator.hass.bus.async_fire.call_args
         assert fire_call[0][1]["hub_id"] == "hub-1"
         assert fire_call[0][1]["space_id"] == "space-1"
 
@@ -159,6 +172,34 @@ class TestAjaxSecurityEvent:
         entity = self._make_event_entity()
         assert entity._attr_device_info is not None
         assert ("aegis_ajax", "hub-1") in entity._attr_device_info["identifiers"]
+
+    async def test_a_disabled_event_entity_still_reaches_the_bus(self, hass: HomeAssistant) -> None:
+        """Device triggers, the logbook and the notifications live on that event."""
+        coordinator = MagicMock(hass=hass, devices={})
+        coordinator.spaces = {"space-1": SimpleNamespace(hub_id="hub-1", name="Home")}
+        entry = MockConfigEntry(domain=DOMAIN)
+        entry.add_to_hass(hass)
+        entry.runtime_data = coordinator
+        er.async_get(hass).async_get_or_create(
+            "event",
+            DOMAIN,
+            "aegis_ajax_hub-1_event",
+            config_entry=entry,
+            disabled_by=er.RegistryEntryDisabler.USER,
+        )
+        platform = MockEntityPlatform(hass, domain="event", platform_name=DOMAIN)
+        platform.config_entry = entry
+        entities: list[AjaxSecurityEvent] = []
+        await async_setup_entry(hass, entry, entities.extend)
+        await platform.async_add_entities(entities)
+        assert not hass.states.async_all("event")
+        coordinator.register_event_entity.assert_called_once_with("space-1", entities[0])
+
+        events = async_capture_events(hass, "aegis_ajax_event")
+        entities[0].handle_event("disarm", {"device_name": "Keypad"})
+
+        assert [e.data["event_type"] for e in events] == ["disarm"]
+        coordinator.notify_persistent_event.assert_called_once()
 
 
 class TestAjaxDoorbellEvent:
