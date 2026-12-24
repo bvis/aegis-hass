@@ -154,8 +154,9 @@ class HubObjectApi:
             return None
         hub_object = response.snapshot
         sim = None
-        if hub_object.HasField("sim_card"):
-            card = hub_object.sim_card
+        card = hub_object.sim_card
+        # A section with nothing in it is what a hub without a modem can send.
+        if hub_object.HasField("sim_card") and card.ByteSize():
             sim = SimCardInfo(
                 active_sim=card.active_sim_card, status=card.sim_card_status, imei=card.imei
             )

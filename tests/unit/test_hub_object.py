@@ -156,11 +156,11 @@ class TestParseSimFromHubObject:
         assert result.active_sim == 2
 
     def test_parse_no_info_status(self) -> None:
-        raw = self._make_raw_msg(active_sim=0, status=0, imei="")
+        raw = self._make_raw_msg(active_sim=0, status=0, imei="352999001234567")
         result = _parse_sim(raw)
         assert result is not None
         assert result.status == 0
-        assert result.imei == ""
+        assert result.imei == "352999001234567"
 
     def test_returns_none_for_empty_bytes(self) -> None:
         assert _parse_sim(b"") is None
@@ -186,6 +186,16 @@ class TestParseSimFromHubObject:
         result = _parse_sim(raw)
         assert result is not None
         assert result.imei == "352999001234567"
+
+    def test_an_empty_sim_section_is_no_sim(self) -> None:
+        """A hub without a modem must not get an IMEI sensor with no value."""
+        from systems.ajax.api.mobile.v2.hubobject.stream_hub_object_request_pb2 import (  # noqa: PLC0415
+            StreamHubObject,
+        )
+
+        message = StreamHubObject()
+        message.snapshot.sim_card.SetInParent()
+        assert _parse_sim(message.SerializeToString()) is None
 
 
 # ---------------------------------------------------------------------------
