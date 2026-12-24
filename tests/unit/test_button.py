@@ -497,7 +497,7 @@ class TestSirenSoundTestButton:
         assert exc.value.translation_key == "command_permission_denied"
 
     @pytest.mark.asyncio
-    async def test_a_press_that_failed_can_be_repeated_at_once(self) -> None:
+    async def test_a_press_that_failed_also_has_to_wait(self) -> None:
         from custom_components.aegis_ajax.api.devices import DeviceCommandError
         from custom_components.aegis_ajax.button import AjaxSirenSoundTestButton
 
@@ -511,9 +511,11 @@ class TestSirenSoundTestButton:
         with pytest.raises(HomeAssistantError) as exc:
             await button.async_press()
         assert exc.value.translation_key != "pressed_too_soon"
-        await button.async_press()
+        with pytest.raises(HomeAssistantError) as exc:
+            await button.async_press()
 
-        assert coordinator.devices_api.start_sound_test.await_count == 2  # type: ignore[attr-defined]
+        assert exc.value.translation_key == "pressed_too_soon"
+        assert coordinator.devices_api.start_sound_test.await_count == 1  # type: ignore[attr-defined]
 
 
 class TestRestoreAfterAlarmButton:
@@ -541,15 +543,17 @@ class TestRestoreAfterAlarmButton:
         coordinator.async_restore_after_alarm.assert_awaited_once_with("hub-1")
 
     @pytest.mark.asyncio
-    async def test_a_press_that_failed_can_be_repeated_at_once(self) -> None:
+    async def test_a_press_that_failed_also_has_to_wait(self) -> None:
         button, coordinator = self._make_button()
         coordinator.async_restore_after_alarm.side_effect = [HomeAssistantError("no hub"), None]
 
         with pytest.raises(HomeAssistantError, match="no hub"):
             await button.async_press()
-        await button.async_press()
+        with pytest.raises(HomeAssistantError) as exc:
+            await button.async_press()
 
-        assert coordinator.async_restore_after_alarm.await_count == 2
+        assert exc.value.translation_key == "pressed_too_soon"
+        assert coordinator.async_restore_after_alarm.await_count == 1
 
     def test_follows_hts_availability(self) -> None:
         button, coordinator = self._make_button()

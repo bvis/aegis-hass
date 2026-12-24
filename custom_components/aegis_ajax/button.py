@@ -159,9 +159,9 @@ class AjaxRestoreAfterAlarmButton(CoordinatorEntity[AjaxCobrandedCoordinator], B
         now = time.monotonic()
         if now - self._last_press_at < self.MIN_PRESS_INTERVAL:
             raise _pressed_too_soon(self.MIN_PRESS_INTERVAL - (now - self._last_press_at))
-        await self.coordinator.async_restore_after_alarm(self._hub_id)
-        # After the call: a press that failed can be repeated at once.
+        # Before the call: a press that fails counts too, so a loop can't flood the hub.
         self._last_press_at = now
+        await self.coordinator.async_restore_after_alarm(self._hub_id)
 
 
 class AjaxCapturePhotoButton(CoordinatorEntity[AjaxCobrandedCoordinator], ButtonEntity):
@@ -326,6 +326,6 @@ class AjaxSirenSoundTestButton(CoordinatorEntity[AjaxCobrandedCoordinator], Butt
         now = time.monotonic()
         if now - self._last_press_at < self.MIN_PRESS_INTERVAL:
             raise _pressed_too_soon(self.MIN_PRESS_INTERVAL - (now - self._last_press_at))
-        await async_start_sound_test(self.coordinator, device)
-        # After the call: a press that failed can be repeated at once.
+        # Before the call: a press that fails counts too, so a loop can't send Ajax a stream.
         self._last_press_at = now
+        await async_start_sound_test(self.coordinator, device)
