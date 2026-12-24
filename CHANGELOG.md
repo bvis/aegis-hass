@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The monitoring-station sensor only changed when the hub was read again (#739).** A change the hub reported while Home Assistant was running was stored where the sensor did not look, so it could stay off for hours after the station was back. The Wi-Fi signal level sensor had the same problem. Thanks @Shyrka973 for the report and for tracing it.
 - **The Doors & Windows, Batteries and Cameras labels stayed empty (#747).** They now get their entities when Home Assistant starts, and so do entities added since the last start. A label is only created when something uses it. Thanks @kurtenweb for the report.
 - **Two blueprints found no entities on their own (#747).** Intrusion Alarm + Capture took no photos and Low Battery Weekly Summary listed nothing unless you had picked the entities by hand. Re-import both blueprints to get the fix. In your own templates, use `aegis_doors_windows`, `aegis_batteries` and `aegis_cameras`.
+- **Low Battery Weekly Summary never sent anything on Mondays, its default day.** It only worked if you picked the day by hand. Re-import the blueprint.
+- **Door Opened While Armed stayed quiet in night mode.** It now warns in every armed mode. Re-import the blueprint.
+- **Remind to Arm When Nobody Home ignored people in another zone.** Someone at "Work" counted as being at home, so the reminder never came. Re-import the blueprint.
+- **Remind to Arm with Voice Announcement never spoke with its default settings.** It now uses the first text-to-speech voice it finds, or the one you pick in the new TTS Entity field. Its default spoken message is now in English. Re-import the blueprint.
+- **Tamper Alert and Intrusion Alarm + Capture could alert when a device went back to normal.** They now ignore those events, and Security Event Notification marks them as restored. Re-import the three blueprints.
+- **The Arm buttons in the two reminder notifications are gone.** They never did anything. Re-import both reminder blueprints.
 - **The Cameras label only covers cameras and Capture photo buttons (#747).** It was also meant for every other button, such as the siren test and Restore after alarm, which the intrusion blueprint would have pressed.
 
 ## [1.36.1] - 2026-12-17

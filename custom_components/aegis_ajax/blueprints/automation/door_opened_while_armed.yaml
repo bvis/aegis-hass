@@ -1,8 +1,8 @@
 blueprint:
   name: Ajax Door Opened While Armed — Preventive Alert
   description: >-
-    When a door sensor opens while the alarm is armed (armed_away, armed_home,
-    or arming), send an urgent notification warning to disarm before the alarm
+    When a door sensor opens while the alarm is armed (away, home, night or
+    custom bypass) or arming, send an urgent notification warning to disarm before the alarm
     triggers. Optionally run a script (e.g., local siren warning).
   domain: automation
   input:
@@ -23,14 +23,14 @@ blueprint:
     notify_service:
       name: Notification Service
       description: The notification service to call (e.g. notify.mobile_app_phone).
-      default: "notify.mobile_app_ibasi"
+      default: "notify.notify"
       selector:
         text: {}
     warning_script:
       name: Warning Script
       description: >-
         Optional script to run when the door opens while armed
-        (e.g., script.sirena_armed_alarm).
+        (e.g., script.siren_warning).
       default: {}
       selector:
         entity:
@@ -57,6 +57,8 @@ conditions:
     state:
       - armed_away
       - armed_home
+      - armed_night
+      - armed_custom_bypass
       - arming
 
 actions:
@@ -70,7 +72,6 @@ actions:
             name: default
             critical: 1
             volume: 1.0
-        url: /lovelace/seguridad
         tag: ajax-door-while-armed
   - choose:
       - conditions:

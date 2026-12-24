@@ -37,15 +37,26 @@ blueprint:
     notify_service:
       name: Notification Service
       description: The notification service to call (e.g. notify.mobile_app_phone).
-      default: "notify.mobile_app_ibasi"
+      default: "notify.notify"
       selector:
         text: {}
     tts_service:
       name: TTS Service
-      description: TTS service to use (e.g. tts.speak).
+      description: >-
+        TTS service to use. Leave tts.speak unless you use an older one such
+        as tts.google_translate_say.
       default: "tts.speak"
       selector:
         text: {}
+    tts_entity:
+      name: TTS Entity
+      description: >-
+        Voice used by tts.speak. Leave empty to use the first one found.
+      default: ""
+      selector:
+        entity:
+          filter:
+            domain: tts
     media_player:
       name: Media Player
       description: Optional media player for TTS voice announcements.
@@ -57,7 +68,7 @@ blueprint:
     tts_message:
       name: TTS Message
       description: The message announced via TTS on the media player.
-      default: "La alarma está desactivada. ¿Quieres ponerla en modo casa?"
+      default: "The alarm is off. Do you want to arm it?"
       selector:
         text: {}
     push_message:
@@ -71,6 +82,7 @@ variables:
   persons: !input person_entities
   media_player_input: !input media_player
   tts_service_input: !input tts_service
+  tts_entity_input: !input tts_entity
 
 triggers:
   - trigger: state
@@ -96,10 +108,19 @@ actions:
         push:
           sound: default
         tag: ajax-remind-arm-tts
-        actions:
-          - action: ARM_HOME
-            title: "Arm Home"
   - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ media_player_input not in ['', none, {}] and tts_service_input == 'tts.speak' }}
+        sequence:
+          - action: tts.speak
+            target:
+              entity_id: >-
+                {{ tts_entity_input or states.tts | map(attribute='entity_id') | first | default('') }}
+            data:
+              media_player_entity_id: !input media_player
+              message: !input tts_message
       - conditions:
           - condition: template
             value_template: "{{ media_player_input is defined and media_player_input not in ['', none, {}] }}"

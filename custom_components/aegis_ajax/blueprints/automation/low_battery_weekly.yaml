@@ -35,7 +35,7 @@ blueprint:
     send_day:
       name: Day of the Week
       description: Day of the week to send the summary (0 = Monday, 6 = Sunday).
-      default: 0
+      default: "0"
       selector:
         select:
           options:
@@ -75,7 +75,7 @@ triggers:
 conditions:
   - condition: template
     value_template: >-
-      {{ now().weekday() | string == target_day }}
+      {{ now().weekday() | string == target_day | string }}
 
 actions:
   - variables:
