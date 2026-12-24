@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Remind to Arm with Voice Announcement never spoke with its default settings.** It now uses the first text-to-speech voice it finds, or the one you pick in the new TTS Entity field. Its default spoken message is now in English. Re-import the blueprint.
 - **Tamper Alert and Intrusion Alarm + Capture could alert when a device went back to normal.** They now ignore those events, and Security Event Notification marks them as restored. Re-import the three blueprints.
 - **The Arm buttons in the two reminder notifications are gone.** They never did anything. Re-import both reminder blueprints.
+- **Door Opened While Armed and the voice reminder had someone else's phone as the default.** The default is now `notify.notify`. Pick your own phone in the automation after re-importing.
 - **The Cameras label only covers cameras and Capture photo buttons (#747).** It was also meant for every other button, such as the siren test and Restore after alarm, which the intrusion blueprint would have pressed.
 
 ## [1.36.1] - 2026-12-17
