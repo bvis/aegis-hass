@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from math import ceil
 from typing import TYPE_CHECKING
 
 from homeassistant.components.button import ButtonEntity
@@ -121,11 +122,19 @@ class AjaxRefreshHubButton(CoordinatorEntity[AjaxCobrandedCoordinator], ButtonEn
         await self.coordinator.async_request_manual_refresh(self._hub_id)
 
 
+def _pressed_too_soon(wait: float) -> HomeAssistantError:
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key="pressed_too_soon",
+        translation_placeholders={"seconds": str(ceil(wait))},
+    )
+
+
 class AjaxRestoreAfterAlarmButton(CoordinatorEntity[AjaxCobrandedCoordinator], ButtonEntity):
     """The app's *Restore* after an alarm or malfunction (#572).
 
     One command per press; presses closer together than `MIN_PRESS_INTERVAL`
-    are dropped so a looping automation can't flood the hub.
+    are refused so a looping automation can't flood the hub.
     """
 
     _attr_has_entity_name = True
@@ -149,8 +158,7 @@ class AjaxRestoreAfterAlarmButton(CoordinatorEntity[AjaxCobrandedCoordinator], B
     async def async_press(self) -> None:
         now = time.monotonic()
         if now - self._last_press_at < self.MIN_PRESS_INTERVAL:
-            _LOGGER.debug("Restore on %s dropped, pressed too soon", self._hub_id)
-            return
+            raise _pressed_too_soon(self.MIN_PRESS_INTERVAL - (now - self._last_press_at))
         self._last_press_at = now
         await self.coordinator.async_restore_after_alarm(self._hub_id)
 
@@ -272,15 +280,20 @@ class AjaxCapturePhotoButton(CoordinatorEntity[AjaxCobrandedCoordinator], Button
 
         device = self.coordinator.devices.get(self._device_id)
         device_name = device.name if device else self._device_id
-        await save_photo(self.hass, image_bytes, self._device_id, device_name)
-        self.coordinator.last_photo_urls[self._device_id] = url
+        if await save_photo(self.hass, image_bytes, self._device_id, device_name) is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="photo_capture_failed"
+            )
+        # The camera reads the new photo from disk.
+        revisions = self.coordinator.photo_revisions
+        revisions[self._device_id] = revisions.get(self._device_id, 0) + 1
 
 
 class AjaxSirenSoundTestButton(CoordinatorEntity[AjaxCobrandedCoordinator], ButtonEntity):
     """Play a siren's test sound, as the app's *Test* button does (#549).
 
     One request per press. Presses closer together than `MIN_PRESS_INTERVAL`
-    are dropped, so an automation on every camera detection can't send Ajax
+    are refused, so an automation on every camera detection can't send Ajax
     a stream of commands.
     """
 
@@ -311,7 +324,6 @@ class AjaxSirenSoundTestButton(CoordinatorEntity[AjaxCobrandedCoordinator], Butt
             return
         now = time.monotonic()
         if now - self._last_press_at < self.MIN_PRESS_INTERVAL:
-            _LOGGER.debug("Sound test for %s dropped, pressed too soon", self._device_id)
-            return
+            raise _pressed_too_soon(self.MIN_PRESS_INTERVAL - (now - self._last_press_at))
         self._last_press_at = now
         await async_start_sound_test(self.coordinator, device)

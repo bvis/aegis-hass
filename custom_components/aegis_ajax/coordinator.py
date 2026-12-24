@@ -601,10 +601,9 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._device_event_entities: dict[str, Any] = {}
         # device_id -> cancel handle for a pending motion auto-off timer (#173)
         self._alert_off_cancels: dict[tuple[str, str], Any] = {}
-        self.last_photo_urls: dict[str, str] = {}
-        # Incremented after saving a historical alarm image. Camera entities
-        # compare it before serving a cached `last.jpg`, so a dashboard shows
-        # the import immediately without re-downloading the signed URL.
+        # Incremented after saving a new photo (captured or from an alarm).
+        # Camera entities compare it before serving a cached `last.jpg`, so a
+        # dashboard shows the photo at once.
         self.photo_revisions: dict[str, int] = {}
         # History is intentionally an on-demand import. Avoid importing the
         # same event twice in one HA process if the service is called again.
@@ -1024,8 +1023,6 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # Otherwise a camera request can cache the old file under the
                 # new revision while composition is still in the executor.
                 self.photo_revisions[device.id] = self.photo_revisions.get(device.id, 0) + 1
-                if preview.name == "last.jpg":
-                    self.last_photo_urls.pop(device.id, None)
                 self._remember_alarm_id(
                     self._imported_alarm_notification_ids, alarm.notification_id
                 )

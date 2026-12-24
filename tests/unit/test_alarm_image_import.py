@@ -90,7 +90,6 @@ class TestAlarmImageImport:
         coordinator._alarm_import_lock = asyncio.Lock()
         coordinator._last_alarm_backfill = {}
         coordinator.photo_revisions = {}
-        coordinator.last_photo_urls = {}
         coordinator.devices = {"camera": _camera()}
         coordinator._async_download_and_save_alarm_image = AsyncMock(
             side_effect=[Path("older-a.jpg"), Path("older-b.jpg"), Path("newer.jpg")]

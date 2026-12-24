@@ -14,6 +14,7 @@ from custom_components.aegis_ajax.api.models import (
     is_device_deactivated,
 )
 from custom_components.aegis_ajax.const import (
+    CONF_ACCOUNT_LABEL,
     CONF_BYPASS_SWITCHES,
     DEFAULT_BYPASS_SWITCHES,
     OBJECT_TYPE_FIELDS_KEY,
@@ -32,6 +33,7 @@ TO_REDACT = {
     "session_token",
     "user_hex_id",
     "device_id",
+    CONF_ACCOUNT_LABEL,
     "push_token",
     "fcm_api_key",
     "fcm_project_id",

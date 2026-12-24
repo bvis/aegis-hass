@@ -141,71 +141,9 @@ class TestAjaxCamera:
         assert cam.available is False
 
     @pytest.mark.asyncio
-    async def test_async_camera_image_downloads_from_cached_url(self) -> None:
-        """When button stored a URL, camera downloads and returns the image."""
-        coordinator = MagicMock()
-        coordinator.photo_revisions = {}
-        coordinator.last_photo_urls = {
-            "d1": "https://hubs-uploaded-resources.s3.amazonaws.com/photo.jpg"
-        }
-
-        cam = AjaxCamera(
-            coordinator=coordinator, device_id="d1", hub_id="h1", device_type="motion_cam_phod"
-        )
-
-        mock_resp = _image_response()
-        mock_resp.read = AsyncMock(return_value=_jpeg_bytes())
-        mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
-        mock_resp.__aexit__ = AsyncMock(return_value=None)
-
-        mock_session = MagicMock()
-        mock_session.get = MagicMock(return_value=mock_resp)
-
-        with patch(
-            "custom_components.aegis_ajax.camera.async_get_clientsession",
-            return_value=mock_session,
-        ):
-            result = await cam.async_camera_image()
-
-        assert result == _jpeg_bytes()
-        assert "d1" not in coordinator.last_photo_urls
-
-    @pytest.mark.asyncio
-    async def test_async_camera_image_uses_cached_url_from_button(self) -> None:
-        """When button already retrieved a URL, camera uses it directly."""
-        coordinator = MagicMock()
-        coordinator.photo_revisions = {}
-        coordinator.last_photo_urls = {
-            "d1": "https://hubs-uploaded-resources.s3.amazonaws.com/photo.jpg"
-        }
-
-        cam = AjaxCamera(
-            coordinator=coordinator, device_id="d1", hub_id="h1", device_type="motion_cam_phod"
-        )
-
-        mock_resp = _image_response()
-        mock_resp.read = AsyncMock(return_value=_jpeg_bytes())
-        mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
-        mock_resp.__aexit__ = AsyncMock(return_value=None)
-
-        mock_session = MagicMock()
-        mock_session.get = MagicMock(return_value=mock_resp)
-
-        with patch(
-            "custom_components.aegis_ajax.camera.async_get_clientsession",
-            return_value=mock_session,
-        ):
-            result = await cam.async_camera_image()
-
-        assert result == _jpeg_bytes()
-        # URL should be consumed (popped)
-        assert "d1" not in coordinator.last_photo_urls
-
-    @pytest.mark.asyncio
     async def test_async_camera_image_reloads_after_alarm_image_import(self) -> None:
         coordinator = MagicMock()
         coordinator.photo_revisions = {}
-        coordinator.last_photo_urls = {}
         coordinator.photo_revisions = {"d1": 1}
         coordinator.devices = {"d1": _device("d1", "motion_cam")}
         cam = AjaxCamera(
@@ -224,7 +162,6 @@ class TestAjaxCamera:
         """When capture_photo returns None, no URL wait happens and cached image returned."""
         coordinator = MagicMock()
         coordinator.photo_revisions = {}
-        coordinator.last_photo_urls = {}
         coordinator.devices_api.capture_photo = AsyncMock(return_value=None)
         mock_listener = MagicMock()
         mock_listener.wait_for_notification_id = AsyncMock(return_value=None)
@@ -244,11 +181,9 @@ class TestAjaxCamera:
         """When both notification_id and push URL fail, cached image is returned."""
         coordinator = MagicMock()
         coordinator.photo_revisions = {}
-        coordinator.last_photo_urls = {}
         coordinator.devices_api.capture_photo = AsyncMock(return_value="d1")
         mock_listener = MagicMock()
         mock_listener.wait_for_notification_id = AsyncMock(return_value=None)
-        mock_listener.wait_for_photo_url = AsyncMock(return_value=None)
         coordinator.notification_listener = mock_listener
 
         cam = AjaxCamera(
@@ -264,7 +199,6 @@ class TestAjaxCamera:
         """When notification_id arrives but media stream returns no URL."""
         coordinator = MagicMock()
         coordinator.photo_revisions = {}
-        coordinator.last_photo_urls = {}
         coordinator.devices_api.capture_photo = AsyncMock(return_value="d1")
         mock_listener = MagicMock()
         mock_listener.wait_for_notification_id = AsyncMock(return_value="NOTIF456")
@@ -280,77 +214,10 @@ class TestAjaxCamera:
         assert result == b"old_image"
 
     @pytest.mark.asyncio
-    async def test_async_camera_image_handles_http_error(self) -> None:
-        coordinator = MagicMock()
-        coordinator.photo_revisions = {}
-        coordinator.last_photo_urls = {}
-        coordinator.devices_api.capture_photo = AsyncMock(return_value="d1")
-        mock_listener = MagicMock()
-        mock_listener.wait_for_notification_id = AsyncMock(return_value="NOTIF789")
-        coordinator.notification_listener = mock_listener
-        coordinator.media_api.get_photo_url = AsyncMock(
-            return_value="https://app.prod.ajax.systems/photo.jpg"
-        )
-
-        cam = AjaxCamera(
-            coordinator=coordinator, device_id="d1", hub_id="h1", device_type="motion_cam_phod"
-        )
-        cam._last_image = b"old_image"
-
-        mock_resp = AsyncMock()
-        mock_resp.status = 404
-        mock_resp.read = AsyncMock(return_value=b"not found")
-        mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
-        mock_resp.__aexit__ = AsyncMock(return_value=None)
-
-        mock_session = MagicMock()
-        mock_session.get = MagicMock(return_value=mock_resp)
-
-        with patch(
-            "custom_components.aegis_ajax.camera.async_get_clientsession",
-            return_value=mock_session,
-        ):
-            result = await cam.async_camera_image()
-
-        # Returns old cached image since 404 didn't update it
-        assert result == b"old_image"
-
-    @pytest.mark.asyncio
-    async def test_async_camera_image_handles_download_exception(self) -> None:
-        coordinator = MagicMock()
-        coordinator.photo_revisions = {}
-        coordinator.last_photo_urls = {}
-        coordinator.devices_api.capture_photo = AsyncMock(return_value="d1")
-        mock_listener = MagicMock()
-        mock_listener.wait_for_notification_id = AsyncMock(return_value="NOTIF_EXC")
-        coordinator.notification_listener = mock_listener
-        coordinator.media_api.get_photo_url = AsyncMock(
-            return_value="https://app.prod.ajax.systems/photo.jpg"
-        )
-
-        cam = AjaxCamera(
-            coordinator=coordinator, device_id="d1", hub_id="h1", device_type="motion_cam_phod"
-        )
-        cam._last_image = b"cached"
-
-        mock_session = MagicMock()
-        mock_session.get = MagicMock(side_effect=OSError("network error"))
-
-        with patch(
-            "custom_components.aegis_ajax.camera.async_get_clientsession",
-            return_value=mock_session,
-        ):
-            result = await cam.async_camera_image()
-
-        # Should return cached image on exception
-        assert result == b"cached"
-
-    @pytest.mark.asyncio
     async def test_async_camera_image_no_notification_listener(self) -> None:
         """When notification_listener is None, capture returns but no URL wait."""
         coordinator = MagicMock()
         coordinator.photo_revisions = {}
-        coordinator.last_photo_urls = {}
         coordinator.devices_api.capture_photo = AsyncMock(return_value="d1")
         coordinator.notification_listener = None
 

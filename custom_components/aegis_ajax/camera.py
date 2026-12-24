@@ -9,7 +9,6 @@ import time
 from typing import TYPE_CHECKING
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from custom_components.aegis_ajax.api.webrtc import CloudVideoSession
@@ -103,7 +102,6 @@ class AjaxCamera(CoordinatorEntity[AjaxCobrandedCoordinator], Camera):
         self._hub_id = hub_id
         self._device_type = device_type
         self._attr_unique_id = f"aegis_ajax_{device_id}_camera"
-        self._last_image_url: str | None = None
         self._last_image: bytes | None = None
         self._photo_revision = 0
         device = coordinator.devices.get(device_id)
@@ -127,18 +125,12 @@ class AjaxCamera(CoordinatorEntity[AjaxCobrandedCoordinator], Camera):
         height: int | None = None,  # noqa: ARG002
     ) -> bytes | None:
         """Return the last captured photo. Use the button entity to capture new photos."""
-        # A manual historical-alarm import writes a fresh `last.jpg`. Discard
-        # our in-memory copy so normal MotionCam hardware immediately exposes
-        # it, without attempting an unsupported Photo on Demand capture.
+        # The capture button and the alarm photo import write a fresh `last.jpg`
+        # and move the revision: drop the in-memory copy so it is read again.
         current_revision = self.coordinator.photo_revisions.get(self._device_id, 0)
         if current_revision != self._photo_revision:
             self._last_image = None
-            self._last_image_url = None
             self._photo_revision = current_revision
-        # Check if button.py just retrieved a new URL
-        url = self.coordinator.last_photo_urls.pop(self._device_id, None)
-        if url:
-            return await self._download_image(url)
         return await self._get_last_image()
 
     async def _get_last_image(self) -> bytes | None:
@@ -151,18 +143,6 @@ class AjaxCamera(CoordinatorEntity[AjaxCobrandedCoordinator], Camera):
             device = self.coordinator.devices.get(self._device_id)
             device_name = device.name if device else self._device_id
             self._last_image = await load_last_photo(self.hass, device_name)
-        return self._last_image
-
-    async def _download_image(self, url: str) -> bytes | None:
-        """Download image from URL and cache it."""
-        from custom_components.aegis_ajax.photo_download import (
-            async_download_photo,  # noqa: PLC0415
-        )
-
-        image = await async_download_photo(async_get_clientsession(self.hass), url)
-        if image is not None:
-            self._last_image_url = url
-            self._last_image = image
         return self._last_image
 
 
