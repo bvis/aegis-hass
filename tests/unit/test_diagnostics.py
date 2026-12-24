@@ -49,6 +49,7 @@ class TestToRedact:
 
     def test_email_is_redacted(self) -> None:
         assert "email" in TO_REDACT
+        assert "account_label" in TO_REDACT
 
     def test_session_token_is_redacted(self) -> None:
         assert "session_token" in TO_REDACT

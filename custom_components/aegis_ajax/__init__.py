@@ -1190,6 +1190,20 @@ def reload_relevant_state(
     return dict(options), {k: v for k, v in data.items() if k not in _SESSION_KEYS}
 
 
+def update_listener_reloads(
+    entry: ConfigEntry, data: Mapping[str, Any], options: Mapping[str, Any]
+) -> bool:
+    """Whether saving these on the entry already reloads it, through the listener.
+
+    An entry that failed to start has no listener, and the listener ignores a
+    change that is only a new session. Reloading as well would start the
+    integration, and ask Ajax for everything, twice.
+    """
+    return bool(entry.update_listeners) and reload_relevant_state(
+        data, options
+    ) != reload_relevant_state(entry.data, entry.options)
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: AjaxCobrandedConfigEntry) -> bool:
     commands_only = entry.data.get(CONF_ACCOUNT_ROLE) == ACCOUNT_ROLE_COMMANDS_ONLY
     platforms = PLATFORMS_COMMANDS_ONLY if commands_only else PLATFORMS

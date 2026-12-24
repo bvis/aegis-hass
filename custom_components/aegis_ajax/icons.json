@@ -1,7 +1,17 @@
 {
     "entity": {
         "alarm_control_panel": {
-            "ajax_security": {
+            "space": {
+                "default": "mdi:shield-home",
+                "state": {
+                    "armed_away": "mdi:shield-lock",
+                    "armed_night": "mdi:shield-moon",
+                    "disarmed": "mdi:shield-off",
+                    "arming": "mdi:shield-sync",
+                    "triggered": "mdi:shield-alert"
+                }
+            },
+            "group": {
                 "default": "mdi:shield-home",
                 "state": {
                     "armed_away": "mdi:shield-lock",

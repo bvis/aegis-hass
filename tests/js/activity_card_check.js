@@ -68,6 +68,10 @@ const Card = window.customElements.card;
   assert(html.includes("&lt;Ana&gt; (tarjeta o tag)"), "names are escaped and the method is translated");
   assert(!html.includes("<Ana>"));
   assert(html.includes("Hoy"));
+  assert.equal(card._who({ event_type: "fire", transition: "recovered" }), "restaurado");
+  assert.equal(card._who({ event_type: "fire", transition: "triggered" }), "");
+  assert.equal(card._who({ event_type: "panic", transition: "impulse" }), "");
+  assert.equal(card._who({ event_type: "arm", transition: "recovered" }), "");
 
   // A failed history read: tried again after the wait, not on every state update.
   let fail = true;

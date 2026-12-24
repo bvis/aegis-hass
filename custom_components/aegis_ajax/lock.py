@@ -121,8 +121,7 @@ class AjaxLock(CoordinatorEntity[AjaxCobrandedCoordinator], LockEntity):
         `SwitchSmartLockService` answers `smart_lock_not_found`. The Ajax app
         drives them with `DeviceCommandDeviceOn/Off` keyed by device id.
 
-        Three details are decompiled from the app's hub-lock command path
-        (`SmartLockSpreadInfoMini` → `SwitchDeviceStateApi.switchOn/Off`):
+        Three details follow what the Ajax app sends for hub-attached locks:
         it routes EVERY hub-attached lock (generic and Yale alike) through a
         single processor that emits the GENERIC `smart_lock` ObjectType, always
         on CHANNEL_1, and — the load-bearing detail this corrects — the

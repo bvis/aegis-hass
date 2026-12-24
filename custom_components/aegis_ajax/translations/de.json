@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Welche Ereignisse eine dauerhafte Benachrichtigung auslösen. Standard sind echte Vorfälle (Alarm, Panik, Sabotage, Feuer, CO, Überflutung, Glasbruch). Füge Scharf-/Unscharfschalten, Bewegung oder Türklingel hinzu, wenn du diese auch möchtest."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Gib einen PIN-Code ein oder schalte die PIN-Abfrage aus.",
+            "pin_not_numeric": "Die PIN darf nur Ziffern enthalten: Die Alarmzentrale zeigt ein Ziffernfeld."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Alarmbilder der Kameras aktualisieren",
+            "description": "Importiert aktuelle Alarmfotos in lokale Alben, ohne ein neues Foto aufzunehmen. Fotos neuer Alarme werden automatisch importiert. Der manuelle Import ist auf einmal alle fünf Minuten pro Bereich begrenzt, mit einer Verlaufsabfrage und höchstens zehn Medienabrufen; vollständige lokale Alben werden übersprungen.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Entität",
+                    "description": "Alarmzentrale des Bereichs, der importiert werden soll. Ohne Angabe wird aus allen konfigurierten Bereichen importiert."
                 }
             }
         },
@@ -701,10 +705,13 @@
             "message": "Die Hub-Netzwerkverbindung (HTS) ist derzeit nicht aktiv; die manuelle Aktualisierung kann nicht ausgeführt werden."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "Die Alarmfotos dieses Bereichs wurden gerade erst aktualisiert; warte noch {seconds} Sekunden und versuche es erneut."
         },
         "manual_refresh_rate_limited": {
             "message": "Eine Hub-Aktualisierung wurde gerade angefordert; warte noch {seconds} Sekunden und versuche es erneut."
+        },
+        "pressed_too_soon": {
+            "message": "Diese Taste wurde gerade erst gedrückt; warte noch {seconds} Sekunden und versuche es erneut."
         },
         "photo_capture_failed": {
             "message": "Die Fotoaufnahme wurde nicht abgeschlossen. Der Hub hat die Anfrage möglicherweise abgelehnt oder kein Bild zurückgegeben; Details findest du in den Protokollen."

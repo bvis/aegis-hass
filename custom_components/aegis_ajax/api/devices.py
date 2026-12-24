@@ -6,6 +6,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Protocol
 
+import grpc
+
 from custom_components.aegis_ajax.api import devices_parser
 from custom_components.aegis_ajax.api.devices_parser import (
     _ALARM_TYPE_NAMES,
@@ -259,6 +261,22 @@ def _cancel_stream(stream: Any) -> None:  # noqa: ANN401
         cancel()
 
 
+_STREAM_FIRST_BACKOFF = 5.0
+
+# gRPC statuses that are Ajax's answer to the call, not a broken connection.
+_REFUSAL_CODES = {
+    grpc.StatusCode.UNAUTHENTICATED,
+    grpc.StatusCode.PERMISSION_DENIED,
+    grpc.StatusCode.NOT_FOUND,
+    grpc.StatusCode.INVALID_ARGUMENT,
+    grpc.StatusCode.UNIMPLEMENTED,
+}
+
+
+def _rpc_code(exc: BaseException) -> grpc.StatusCode | None:
+    return exc.code() if isinstance(exc, grpc.aio.AioRpcError) else None
+
+
 class DevicesApi:
     """API operations for devices."""
 
@@ -343,8 +361,7 @@ class DevicesApi:
                             devices.append(device)
                     break  # Got snapshot, stop
             elif msg.HasField("failure"):
-                _LOGGER.error("Device stream failed: %s", msg.failure)
-                break
+                raise RuntimeError(f"Ajax refused the device list: {msg.failure}")
 
         return self._dedupe_and_track_aliases(devices)
 
@@ -721,11 +738,11 @@ class DevicesApi:
             elif status_name == "life_quality":
                 lq = status.life_quality
                 values: dict[str, Any] = {}
-                if hasattr(lq, "actual_temperature"):
+                if lq.HasField("actual_temperature"):
                     values["temperature"] = lq.actual_temperature
-                if hasattr(lq, "actual_humidity"):
+                if lq.HasField("actual_humidity"):
                     values["humidity"] = lq.actual_humidity
-                if hasattr(lq, "actual_co2"):
+                if lq.HasField("actual_co2"):
                     values["co2"] = lq.actual_co2
                 if values:
                     payload["values"] = values
@@ -779,6 +796,8 @@ class DevicesApi:
             device = self.parse_device(update.snapshot_update.light_device)
             if device is not None:
                 on_devices_snapshot([device])
+        else:
+            _LOGGER.debug("Unhandled device update kind: %s", update_kind)
 
     def _dispatch_device_removed(
         self,
@@ -876,13 +895,14 @@ class DevicesApi:
                 request_pb2,
             )
 
-            backoff = 5.0
+            backoff = _STREAM_FIRST_BACKOFF
             while True:
                 # Monotonic time of the last message received on this attempt;
                 # `None` until the first one. Used to tell an idle-timeout drop
                 # (died after a quiet stretch → keepalive too slow) from a reset
                 # during active traffic (don't retune off a one-off blip).
                 last_msg_at: float | None = None
+                channel: Any = None
                 try:
                     channel = self._client._get_channel()
                     metadata = self._client._session.get_call_metadata()
@@ -918,7 +938,7 @@ class DevicesApi:
                                     self._dedupe_and_track_aliases(devices), complete=True
                                 )
                                 # Reset backoff after successful snapshot
-                                backoff = 5.0
+                                backoff = _STREAM_FIRST_BACKOFF
                             elif which == "updates":
                                 for update in msg.success.updates.updates:
                                     # Per-update guard: one malformed update
@@ -948,14 +968,24 @@ class DevicesApi:
                             break
 
                 except asyncio.CancelledError:
-                    _LOGGER.debug("Device stream task cancelled for space %s", space_id)
-                    return
+                    # Another space's stream recreating the shared channel also
+                    # cancels this call; only stop when this task is cancelled.
+                    current = asyncio.current_task()
+                    if current is None or current.cancelling():
+                        _LOGGER.debug("Device stream task cancelled for space %s", space_id)
+                        return
+                    _LOGGER.debug("Channel closed under the stream for space %s", space_id)
                 except Exception as exc:
-                    _LOGGER.exception(
-                        "Device stream error for space %s, reconnecting in %.0fs",
+                    # The backoff only returns to its start after a snapshot, so
+                    # an outage warns once, not on every attempt.
+                    _LOGGER.log(
+                        logging.WARNING if backoff == _STREAM_FIRST_BACKOFF else logging.DEBUG,
+                        "Device stream for space %s dropped (%s), reconnecting in %.0fs",
                         space_id,
+                        getattr(_rpc_code(exc), "name", type(exc).__name__),
                         backoff,
                     )
+                    _LOGGER.debug("Device stream error", exc_info=True)
                     self._maybe_retune_keepalive(exc, last_msg_at)
                     # Recreate the shared channel before retrying. The peer
                     # reset (UNAVAILABLE) can leave the channel half-open, and
@@ -963,9 +993,12 @@ class DevicesApi:
                     # then goes silent until a full HA restart (#236). A fresh
                     # channel re-opens the stream cleanly (with any retuned
                     # keepalive); the server resends a snapshot, so device state
-                    # re-syncs on its own.
+                    # re-syncs on its own. Not when Ajax answered with a refusal:
+                    # the channel works, and closing it would make the other
+                    # spaces reopen their streams for nothing.
                     try:
-                        await self._client.reconnect_channel()
+                        if _rpc_code(exc) not in _REFUSAL_CODES:
+                            await self._client.reconnect_channel(channel)
                     except asyncio.CancelledError:
                         raise
                     except Exception:  # noqa: BLE001
@@ -1192,7 +1225,7 @@ class DevicesApi:
         # Send channels exactly as given. Channelled devices (relay, socket,
         # wall/light switch) pass an explicit `[channel]`; a hub-attached
         # SmartLock (#219) passes `[1]` (CHANNEL_1) — the Ajax app always sends
-        # the lock on/off command on channel 1 (decompiled), and an on/off with
+        # the lock on/off command on channel 1, and an on/off with
         # no channel is accepted-but-inert.
         request = request_pb2.DeviceCommandDeviceOnRequest(
             hub_id=command.hub_id,

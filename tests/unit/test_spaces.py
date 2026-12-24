@@ -304,7 +304,7 @@ class TestListSpaces:
         assert spaces[0].id == "space-1"
 
     @pytest.mark.asyncio
-    async def test_list_spaces_failure_returns_empty(self) -> None:
+    async def test_a_refused_space_list_is_an_error_not_an_empty_account(self) -> None:
         mock_client = MagicMock()
         mock_channel = MagicMock()
         mock_client._get_channel.return_value = mock_channel
@@ -322,20 +322,21 @@ class TestListSpaces:
         mock_request_pb2 = MagicMock()
         mock_grpc_module = MagicMock(FindUserSpacesWithPaginationServiceStub=mock_stub_class)
 
-        with patch.dict(
-            "sys.modules",
-            {
-                f"{_FIND_SPACES_BASE}.endpoint_pb2_grpc": mock_grpc_module,
-                f"{_FIND_SPACES_BASE}.request_pb2": mock_request_pb2,
-                _FIND_SPACES_BASE: MagicMock(
-                    endpoint_pb2_grpc=mock_grpc_module,
-                    request_pb2=mock_request_pb2,
-                ),
-            },
+        with (
+            patch.dict(
+                "sys.modules",
+                {
+                    f"{_FIND_SPACES_BASE}.endpoint_pb2_grpc": mock_grpc_module,
+                    f"{_FIND_SPACES_BASE}.request_pb2": mock_request_pb2,
+                    _FIND_SPACES_BASE: MagicMock(
+                        endpoint_pb2_grpc=mock_grpc_module,
+                        request_pb2=mock_request_pb2,
+                    ),
+                },
+            ),
+            pytest.raises(RuntimeError, match="refused"),
         ):
-            spaces = await api.list_spaces()
-
-        assert spaces == []
+            await api.list_spaces()
 
 
 class _AsyncIter:

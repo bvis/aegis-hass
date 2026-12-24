@@ -73,7 +73,7 @@ class SpacesApi:
     def extract_chime_status(proto_space: Any) -> ChimeStatus:  # noqa: ANN401
         """Pull the hub-wide Chime status off the full space snapshot (#239).
 
-        Mirrors the official app's `tqs.a(space)`: walk `space.devices`, take
+        Same source as the Ajax app: walk `space.devices`, take
         the `StandaloneDevice` whose `device` oneof is `hub`, and read its
         `chime_status`. Only the heavy `get_space_snapshot` carries the full
         `Space` (with `devices`); the lighter `list_spaces` returns a
@@ -208,8 +208,9 @@ class SpacesApi:
         response = await stub.execute(request, metadata=metadata, timeout=15)
 
         if response.HasField("failure"):
-            _LOGGER.error("Failed to list spaces")
-            return []
+            # Raised, not returned empty: the caller would take "no spaces" as
+            # the answer and drop everything it had.
+            raise RuntimeError("Ajax refused the space list")
 
         return [self.parse_space(s) for s in response.success.spaces]
 

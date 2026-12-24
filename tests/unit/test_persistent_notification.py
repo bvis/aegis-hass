@@ -43,6 +43,13 @@ class TestNotifyFiltering:
             notifier.notify("alarm", {"device_name": "Kitchen"})
         pn.async_create.assert_called_once()
 
+    def test_a_recovery_does_not_create(self) -> None:
+        """It has the type of the incident and would replace its card."""
+        notifier = _make_notifier(event_types=["fire"])
+        with patch(_PN) as pn:
+            notifier.notify("fire", {"device_name": "Kitchen", "transition": "recovered"})
+        pn.async_create.assert_not_called()
+
     def test_empty_filter_never_creates(self) -> None:
         notifier = _make_notifier(event_types=[])
         with patch(_PN) as pn:

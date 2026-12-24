@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Which events raise a persistent notification. Defaults to real incidents (alarm, panic, tamper, fire, CO, flood, glass break). Add arm/disarm, motion or doorbell if you want those too."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Enter a PIN code, or turn off the PIN requirement.",
+            "pin_not_numeric": "The PIN can only contain digits: the alarm panel shows a numeric keypad."
         }
     },
     "system_health": {
@@ -410,6 +414,9 @@
         },
         "manual_refresh_rate_limited": {
             "message": "Hub refresh was just requested; wait {seconds} more seconds and try again."
+        },
+        "pressed_too_soon": {
+            "message": "This button was just pressed; wait {seconds} more seconds and try again."
         },
         "photo_capture_failed": {
             "message": "The photo capture did not complete. The hub may have rejected the request or returned no image; check the logs for details."

@@ -2,23 +2,30 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import asyncio
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 import pytest
+from grpc import StatusCode
+from grpc.aio import AioRpcError, Metadata
 from homeassistant.components.alarm_control_panel import AlarmControlPanelEntityFeature
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.aegis_ajax.alarm_control_panel import (
     AjaxAlarmControlPanel,
     AjaxGroupAlarmControlPanel,
 )
+from custom_components.aegis_ajax.api.client import AjaxGrpcClient
 from custom_components.aegis_ajax.api.models import Group, Space
+from custom_components.aegis_ajax.api.session import InvalidCredentialsError
 from custom_components.aegis_ajax.const import (
     ACCOUNT_ROLE_COMMANDS_ONLY,
     CONF_ACCOUNT_LABEL,
@@ -28,6 +35,7 @@ from custom_components.aegis_ajax.const import (
     ConnectionStatus,
     SecurityState,
 )
+from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -209,3 +217,83 @@ async def test_commands_only_panel_falls_back_to_the_primary_pin() -> None:
     panel = _pin_panel(own, primary_options)
     with pytest.raises(ServiceValidationError):
         await panel.async_alarm_disarm("0123")
+
+
+def _commands_only_coordinator(*tokens: str) -> AjaxCobrandedCoordinator:
+    """Restored session "old"; each login brings the next token."""
+    client = AjaxGrpcClient("a@example.com", "x")
+    client._channel = MagicMock()
+    client.session.set_session("old", "hex")
+
+    async def login() -> None:
+        await asyncio.sleep(0)
+        client.session.set_session(next(new), "hex")
+
+    new = iter(tokens)
+    client.login = AsyncMock(side_effect=login)
+    with patch.object(DataUpdateCoordinator, "__init__", return_value=None):
+        coordinator = AjaxCobrandedCoordinator(
+            hass=MagicMock(), client=client, space_ids=["space-1"], commands_only=True
+        )
+    coordinator.hass = MagicMock()
+    coordinator.config_entry = MagicMock()
+    return coordinator
+
+
+def _security_stub(accepted: str) -> MagicMock:
+    """A security service that only takes commands signed with one token."""
+
+    async def answer(_request: object, metadata: Any, timeout: float) -> MagicMock:  # noqa: ANN401, ASYNC109
+        if accepted not in {value for _key, value in metadata}:
+            raise AioRpcError(StatusCode.UNAUTHENTICATED, Metadata(), Metadata())
+        return MagicMock(HasField=lambda _field: False)
+
+    return MagicMock(disarm=AsyncMock(side_effect=answer), arm=AsyncMock(side_effect=answer))
+
+
+_SECURITY_STUB = (
+    "systems.ajax.api.mobile.v2.space.security."
+    "space_security_endpoints_pb2_grpc.SpaceSecurityServiceStub"
+)
+
+
+async def test_an_expired_session_is_renewed_and_the_command_sent_again() -> None:
+    coordinator = _commands_only_coordinator("new")
+    stub = _security_stub("new")
+    with patch(_SECURITY_STUB, return_value=stub):
+        # Two commands at once share one login.
+        await asyncio.gather(
+            coordinator.security_api.disarm("space-1"), coordinator.security_api.arm("space-1")
+        )
+    coordinator._client.login.assert_awaited_once()
+    assert stub.disarm.await_count == 2
+    assert stub.arm.await_count == 2
+
+
+async def test_a_command_is_only_sent_again_once_and_only_for_the_session() -> None:
+    coordinator = _commands_only_coordinator("also-rejected")
+    stub = _security_stub("never")
+    with patch(_SECURITY_STUB, return_value=stub), pytest.raises(AioRpcError):
+        await coordinator.security_api.disarm("space-1")
+    assert stub.disarm.await_count == 2
+
+    stub.disarm = AsyncMock(side_effect=AioRpcError(StatusCode.UNAVAILABLE, Metadata(), Metadata()))
+    coordinator._client.login.reset_mock()
+    with patch(_SECURITY_STUB, return_value=stub), pytest.raises(AioRpcError):
+        await coordinator.security_api.disarm("space-1")
+    stub.disarm.assert_awaited_once()
+    coordinator._client.login.assert_not_awaited()
+
+
+async def test_a_refused_renewal_asks_the_user_to_log_in() -> None:
+    coordinator = _commands_only_coordinator()
+    coordinator._client.login = AsyncMock(side_effect=InvalidCredentialsError("bad"))
+    coordinator.update_interval = None
+    with patch(_SECURITY_STUB, return_value=_security_stub("new")):
+        for _ in range(2):
+            with pytest.raises(ConfigEntryAuthFailed):
+                await coordinator.security_api.disarm("space-1")
+    coordinator._client.login.assert_awaited_once()
+    coordinator.config_entry.async_start_reauth.assert_called_with(coordinator.hass)
+    # It has no poll of its own, and must not get one.
+    assert coordinator.update_interval is None

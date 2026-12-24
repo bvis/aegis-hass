@@ -71,6 +71,7 @@ _ISSUE_LABELS: dict[str, dict[str, str]] = {
         "tr": "açık",
         "uk": "відкритий",
         "cs": "otevřený",
+        "da": "åben",
     },
     "low_battery": {
         "en": "low battery",
@@ -87,6 +88,7 @@ _ISSUE_LABELS: dict[str, dict[str, str]] = {
         "tr": "düşük pil",
         "uk": "низький заряд",
         "cs": "slabá baterie",
+        "da": "lavt batteri",
     },
     "malfunction": {
         "en": "malfunction",
@@ -103,6 +105,7 @@ _ISSUE_LABELS: dict[str, dict[str, str]] = {
         "tr": "arıza",
         "uk": "несправність",
         "cs": "porucha",
+        "da": "fejl",
     },
     "tamper": {
         "en": "tamper",
@@ -119,6 +122,7 @@ _ISSUE_LABELS: dict[str, dict[str, str]] = {
         "tr": "müdahale",
         "uk": "втручання",
         "cs": "sabotáž",
+        "da": "sabotage",
     },
 }
 

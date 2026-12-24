@@ -70,14 +70,10 @@ async def async_setup_entry(
         if capabilities_for(device).is_access_reader
     ]
     async_add_entities([*entities, *doorbell_entities, *button_entities, *keypad_entities])
+    # Registered even while disabled: it also fires the bus event that device
+    # triggers, the logbook and the persistent notifications live on.
     for entity in entities:
         coordinator.register_event_entity(entity._space_id, entity)
-    for doorbell in doorbell_entities:
-        coordinator.register_device_event_entity(doorbell._device_id, doorbell)
-    for button in button_entities:
-        coordinator.register_button_event_entity(button._device_id, button)
-    for keypad in keypad_entities:
-        coordinator.register_keypad_event_entity(keypad._device_id, keypad)
 
 
 class AjaxSecurityEvent(_AlwaysAvailable, CoordinatorEntity[AjaxCobrandedCoordinator], EventEntity):
@@ -107,11 +103,6 @@ class AjaxSecurityEvent(_AlwaysAvailable, CoordinatorEntity[AjaxCobrandedCoordin
     def event_types(self) -> list[str]:
         return self._attr_event_types
 
-    async def async_will_remove_from_hass(self) -> None:
-        """Unregister from coordinator when removed."""
-        self.coordinator._event_entities.pop(self._space_id, None)
-        await super().async_will_remove_from_hass()
-
     def handle_event(
         self, event_type: str, data: dict[str, Any], context: Context | None = None
     ) -> None:
@@ -127,15 +118,16 @@ class AjaxSecurityEvent(_AlwaysAvailable, CoordinatorEntity[AjaxCobrandedCoordin
         # Fired before the state is written: the activity view names as the
         # cause whatever was recorded first under this context, and only the
         # bus event's logbook entry carries who it was (#659).
-        self.hass.bus.async_fire(
+        self.coordinator.hass.bus.async_fire(
             f"{DOMAIN}_event",
             {"event_type": event_type, **data, "hub_id": self._hub_id, "space_id": self._space_id},
             context=context,
         )
-        if context is not None:
-            self.async_set_context(context)
-        self._trigger_event(event_type, data)
-        self.async_write_ha_state()
+        if self.enabled:
+            if context is not None:
+                self.async_set_context(context)
+            self._trigger_event(event_type, data)
+            self.async_write_ha_state()
         # Optionally surface the event as an HA persistent notification (2.2).
         # The coordinator no-ops when the feature is off or the type isn't in
         # the configured filter. Include this entity's space_id so the notifier
@@ -178,6 +170,10 @@ class AjaxDoorbellEvent(_AlwaysAvailable, CoordinatorEntity[AjaxCobrandedCoordin
     @property
     def event_types(self) -> list[str]:
         return self._attr_event_types
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.coordinator.register_device_event_entity(self._device_id, self)
 
     async def async_will_remove_from_hass(self) -> None:
         """Unregister from coordinator when removed."""
@@ -240,6 +236,10 @@ class AjaxButtonPressEvent(
     def event_types(self) -> list[str]:
         return self._attr_event_types
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.coordinator.register_button_event_entity(self._device_id, self)
+
     async def async_will_remove_from_hass(self) -> None:
         """Unregister from the coordinator when removed."""
         self.coordinator._button_event_entities.pop(self._device_id, None)
@@ -284,6 +284,10 @@ class AjaxKeypadAccessEvent(
     @property
     def event_types(self) -> list[str]:
         return self._attr_event_types
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.coordinator.register_keypad_event_entity(self._device_id, self)
 
     async def async_will_remove_from_hass(self) -> None:
         """Unregister from the coordinator when removed."""
