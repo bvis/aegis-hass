@@ -303,6 +303,19 @@ class TestAjaxLight:
         assert cmd.brightness == round(128 * 100 / 255)
 
     @pytest.mark.asyncio
+    async def test_the_dimmest_step_is_not_rounded_to_zero(self) -> None:
+        coordinator = self._command_coordinator({"switch_ch1": True, "brightness_ch1": 100})
+        light = AjaxLight(
+            coordinator=coordinator,
+            device_id="d1",
+            hub_id="h1",
+            device_type="light_switch_dimmer",
+            channel=1,
+        )
+        await light.async_turn_on(brightness=1)
+        assert coordinator.devices_api.send_command.call_args[0][0].brightness == 1
+
+    @pytest.mark.asyncio
     async def test_turn_off_sends_off_command(self) -> None:
         coordinator = self._command_coordinator({"switch_ch1": True, "brightness_ch1": 100})
         light = AjaxLight(

@@ -32,3 +32,15 @@ class TestIconsJson:
                     _check_mdi(v, f"{path}.{k}")
 
         _check_mdi(data["entity"])
+
+    def test_every_entity_icon_belongs_to_an_entity_name(self) -> None:
+        """An icon under a key no entity uses is never shown."""
+        icons = json.loads(_ICONS_PATH.read_text())["entity"]
+        names = json.loads((_ICONS_PATH.parent / "strings.json").read_text())["entity"]
+        unused = {
+            f"{platform}.{key}"
+            for platform, keys in icons.items()
+            for key in keys
+            if key not in names.get(platform, {})
+        }
+        assert unused == set()

@@ -81,11 +81,13 @@ class TestSystemHealthInfo:
 
         entry_a = MagicMock(runtime_data=coord_a)
         entry_b = MagicMock(runtime_data=coord_b)
-        hass = self._make_hass([entry_a, entry_b])
+        # A commands-only account has no connection of its own to count.
+        entry_c = MagicMock(runtime_data=coord_b, data={"account_role": "commands_only"})
+        hass = self._make_hass([entry_a, entry_b, entry_c])
 
         info = await _system_health_info(hass)
 
-        assert info["configured_accounts"] == 2
+        assert info["configured_accounts"] == 3
         assert info["spaces"] == 3
         assert info["hts_connected"] == "1/2"
         assert info["fcm_connected"] == "1/2"

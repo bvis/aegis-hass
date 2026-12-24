@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Які події створюють постійне сповіщення. Типово — реальні інциденти (тривога, паніка, саботаж, пожежа, CO, затоплення, розбиття скла). Додайте постановку/зняття з охорони, рух або дзвінок, якщо потрібно."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Введіть PIN-код або вимкніть вимогу PIN-коду.",
+            "pin_not_numeric": "PIN може містити лише цифри: панель сигналізації показує цифрову клавіатуру."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Оновити тривожні знімки з камер",
+            "description": "Імпортує останні тривожні фото до локальних альбомів, не роблячи нового фото. Фото нових тривог імпортуються самі. Ручний імпорт обмежено одним разом на п'ять хвилин для кожного простору, з одним запитом історії та щонайбільше десятьма завантаженнями медіа; повні локальні альбоми пропускаються.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Сутність",
+                    "description": "Панель сигналізації простору, який потрібно імпортувати. Якщо не вказано, імпорт виконується з усіх налаштованих просторів."
                 }
             }
         },
@@ -385,8 +389,8 @@
             }
         },
         "fcm_never_delivered": {
-            "title": "Push notifications are not arriving",
-            "description": "Aegis has seen {events} events from your hub while the push client was running, and not one of them arrived over push. Your alarm state is not affected — it comes from the hub connection and from polling, never from push — but real-time events such as doorbell rings and intrusion alarms reach Home Assistant only over push, so those are being lost.\n\nThree things produce this and they look identical from here: the four FCM values may belong to a Firebase project your co-branded app's push provider does not send through, another registration may be holding your Ajax account's push destination, or the push connection may never have completed.\n\nWhat helps: re-enter the four values for your co-branded app, under Settings > Repairs or in the integration options. If the same Ajax account is used by another Home Assistant instance, try a separate account for this integration. This notice clears by itself as soon as one push arrives."
+            "title": "Push-сповіщення не надходять",
+            "description": "Aegis побачив {events} подій від вашого хаба, поки працював push-клієнт, і жодна не надійшла через push. На стан сигналізації це не впливає: він надходить зі з'єднання з хабом і періодичного опитування, а не через push. Але події в реальному часі, як-от дзвінок у двері чи тривога вторгнення, потрапляють у Home Assistant лише через push, тому вони втрачаються.\n\nЦе спричиняють три речі, які звідси не розрізнити: чотири значення FCM можуть належати проєкту Firebase, через який постачальник push вашого застосунку не надсилає, інша реєстрація може займати push-адресу вашого облікового запису Ajax, або push-з'єднання могло так і не встановитися.\n\nЩо допоможе: введіть чотири значення для свого застосунку ще раз у Налаштування > Виправлення або в параметрах інтеграції. Якщо той самий обліковий запис Ajax використовує інший Home Assistant, спробуйте окремий обліковий запис для цієї інтеграції. Це сповіщення зникне саме, щойно надійде перший push."
         },
         "pin_code_update": {
             "title": "Задайте PIN-код тривоги ще раз",
@@ -701,10 +705,13 @@
             "message": "Мережеве з'єднання хаба (HTS) зараз не активне; ручне оновлення не може бути виконане."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "Тривожні фото цього простору щойно оновлено; зачекайте ще {seconds} с і спробуйте знову."
         },
         "manual_refresh_rate_limited": {
             "message": "Оновлення хаба щойно було запитано; зачекайте ще {seconds} секунд і спробуйте знову."
+        },
+        "pressed_too_soon": {
+            "message": "Цю кнопку щойно натиснули; зачекайте ще {seconds} с і спробуйте знову."
         },
         "photo_capture_failed": {
             "message": "Захоплення фото не завершено. Хаб міг відхилити запит або не повернув зображення; перевірте журнали для деталей."

@@ -20,9 +20,11 @@ from homeassistant.helpers.selector import SelectSelector, SelectSelectorMode
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.aegis_ajax import _async_register_reload_listener
 from custom_components.aegis_ajax.api.session import AuthenticationError, TwoFactorRequiredError
 from custom_components.aegis_ajax.config_flow import AjaxCobrandedConfigFlow
 from custom_components.aegis_ajax.const import CONF_DELAY_PANEL_STATES, DOMAIN
+from custom_components.aegis_ajax.repairs import FcmCredentialsRepairFlow
 from custom_components.aegis_ajax.service_security import validate_pin
 
 if TYPE_CHECKING:
@@ -39,7 +41,10 @@ FCM_KEYS = ("fcm_project_id", "fcm_app_id", "fcm_api_key", "fcm_sender_id")
 @pytest.fixture(autouse=True)
 def setup_entry() -> Iterator[AsyncMock]:
     """Entries created or reloaded by a flow don't reach Ajax."""
-    with patch("custom_components.aegis_ajax.async_setup_entry", return_value=True) as mock:
+    with (
+        patch("custom_components.aegis_ajax.async_setup_entry", return_value=True) as mock,
+        patch("custom_components.aegis_ajax.async_unload_entry", return_value=True),
+    ):
         yield mock
 
 
@@ -61,6 +66,28 @@ def _space(space_id: str, name: str) -> MagicMock:
     space.id = space_id
     space.name = name
     return space
+
+
+def _suggested(result: dict[str, Any]) -> dict[str, Any]:
+    """The values a form comes back filled with."""
+    return {
+        str(key): key.description["suggested_value"]
+        for key in result["data_schema"].schema
+        if key.description and "suggested_value" in key.description
+    }
+
+
+async def _load(hass: HomeAssistant, entry: MockConfigEntry, setup_entry: AsyncMock) -> None:
+    """Load the entry with its update listener, as the real setup leaves it."""
+
+    async def _setup(_hass: HomeAssistant, loaded: MockConfigEntry) -> bool:
+        _async_register_reload_listener(loaded)
+        return True
+
+    setup_entry.side_effect = _setup
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    setup_entry.reset_mock()
 
 
 @pytest.fixture
@@ -560,6 +587,27 @@ class TestAsyncStepReauth:
         )
 
         assert result["errors"]["base"] == "invalid_auth"
+
+    async def test_a_failed_reauth_closes_its_connection(
+        self, hass: HomeAssistant, client: MagicMock
+    ) -> None:
+        client.login.side_effect = AuthenticationError("bad")
+        result = await _entry(hass).start_reauth_flow(hass)
+        await hass.config_entries.flow.async_configure(result["flow_id"], {"password": "x"})
+        client.close.assert_awaited_once()
+
+    async def test_a_failed_login_keeps_what_was_typed(
+        self, hass: HomeAssistant, client: MagicMock
+    ) -> None:
+        client.login.side_effect = AuthenticationError("bad")
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"email": "a@b.c", "password": "x", "app_label": "ADT"}
+        )
+        assert result["errors"] == {"base": "invalid_auth"}
+        typed = _suggested(result)
+        assert (typed["email"], typed["app_label"]) == ("a@b.c", "ADT")
+        assert "password" not in typed
 
     async def test_step_reauth_confirm_cannot_connect(
         self, hass: HomeAssistant, client: MagicMock
@@ -1258,7 +1306,9 @@ class TestOptionsFlow:
     async def test_options_flow_with_input_creates_entry(self, hass: HomeAssistant) -> None:
         entry = self._make_entry(hass)
 
-        result = await self._submit(hass, entry, {"poll_interval": 60, "use_pin_code": True})
+        result = await self._submit(
+            hass, entry, {"poll_interval": 60, "use_pin_code": True, "pin_code": "01"}
+        )
 
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["title"] == ""
@@ -1591,16 +1641,7 @@ class TestOptionsFlow:
     async def test_options_flow_reloads_when_data_changes(
         self, hass: HomeAssistant, reload: AsyncMock
     ) -> None:
-        """#148 — FCM creds in entry.data must trigger an explicit reload.
-
-        The `_async_options_update_listener` would normally fire after
-        `async_finish_flow` writes options, but when only `data` changes
-        and `options` round-trip identical, the framework's second
-        `async_update_entry(options=...)` short-circuits without firing
-        a listener — leaving the FCM client running with stale
-        credentials until the user manually reloads. Mirror the
-        repair-flow pattern: await `async_reload` explicitly.
-        """
+        """#148 — an entry without the update listener still gets its reload."""
         entry = self._make_entry(hass, data={"email": "x@y"})
 
         await self._submit(
@@ -1617,6 +1658,61 @@ class TestOptionsFlow:
         )
 
         reload.assert_awaited_once_with(entry.entry_id)
+
+    @pytest.mark.parametrize("poll_interval", [300, 60])
+    async def test_new_fcm_credentials_reload_a_running_entry_once(
+        self, hass: HomeAssistant, setup_entry: AsyncMock, poll_interval: int
+    ) -> None:
+        fcm = dict.fromkeys(FCM_KEYS, "old")
+        entry = self._make_entry(hass, {"poll_interval": 300}, {"email": "x@y", **fcm})
+        await _load(hass, entry, setup_entry)
+
+        await self._submit(
+            hass, entry, {"poll_interval": poll_interval, **fcm, "fcm_api_key": "new"}
+        )
+
+        assert entry.data["fcm_api_key"] == "new"
+        setup_entry.assert_called_once()
+
+    @pytest.mark.parametrize("api_key", ["old", "new"])
+    async def test_the_fcm_repair_reloads_a_running_entry_once(
+        self, hass: HomeAssistant, setup_entry: AsyncMock, api_key: str
+    ) -> None:
+        """Also with the same values, which is asking to try them again."""
+        fcm = dict.fromkeys(FCM_KEYS, "old")
+        entry = self._make_entry(hass, data={"email": "x@y", **fcm})
+        await _load(hass, entry, setup_entry)
+        flow = FcmCredentialsRepairFlow(entry.entry_id)
+        flow.hass, flow.flow_id, flow.handler = hass, "flow", DOMAIN
+
+        await flow.async_step_init({**fcm, "fcm_api_key": f" {api_key} "})
+        await hass.async_block_till_done()
+
+        assert entry.data["fcm_api_key"] == api_key
+        setup_entry.assert_called_once()
+
+    @pytest.mark.parametrize(
+        ("pin", "error"), [({}, "pin_required"), ({"pin_code": "12ab"}, "pin_not_numeric")]
+    )
+    async def test_a_pin_the_panel_could_never_accept_is_refused(
+        self, hass: HomeAssistant, pin: dict[str, str], error: str
+    ) -> None:
+        entry = self._make_entry(hass)
+
+        result = await self._submit(hass, entry, {"poll_interval": 60, "use_pin_code": True, **pin})
+
+        assert result["errors"] == {"pin_code": error}
+        assert _suggested(result)["poll_interval"] == 60
+        assert "pin_code" not in _suggested(result)
+        assert not entry.options
+
+    async def test_a_stored_pin_is_enough(self, hass: HomeAssistant) -> None:
+        entry = self._make_entry(hass, {"use_pin_code": True, "pin_code_hash": "stored"})
+
+        result = await self._submit(hass, entry, {"use_pin_code": True})
+
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert entry.options["pin_code_hash"] == "stored"
 
     async def test_options_flow_no_reload_when_data_unchanged(
         self, hass: HomeAssistant, reload: AsyncMock

@@ -155,8 +155,7 @@ class AegisActivityCard extends HTMLElement {
     const parts = [];
     if (row.device_name) parts.push(method ? `${row.device_name} (${this._word(method[1])})` : row.device_name);
     if (row.room_name) parts.push(row.room_name);
-    if (row.transition && row.transition !== "triggered")
-      parts.push(row.transition === "restored" ? this._word("restored") : row.transition);
+    if (row.transition === "recovered" && !/^(dis)?arm/.test(row.event_type)) parts.push(this._word("restored"));
     return parts.join(" · ");
   }
 

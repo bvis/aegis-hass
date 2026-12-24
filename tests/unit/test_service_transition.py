@@ -147,6 +147,20 @@ async def test_pin_checks_only_warn_and_validate_in_executor(
     assert len(ir.async_get(hass).issues) <= 1  # One notice per account, not per space.
 
 
+async def test_pin_warning_does_not_keep_the_whole_email(
+    hass: HomeAssistant, accounts: list[SimpleNamespace]
+) -> None:
+    """Home Assistant copies the saved notice into the diagnostics download."""
+    accounts[0].options = {"use_pin_code": True, "pin_code_hash": "invalid"}
+    accounts[0].title = "Ajax Security (alice@example.com)"
+    await hass.services.async_call(
+        DOMAIN, "force_arm", {"entity_id": "alarm_control_panel.a"}, blocking=True
+    )
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "service_pin_required:force_arm:one")
+    assert issue is not None
+    assert issue.translation_placeholders["entry_title"] == "Ajax Security (a…)"
+
+
 async def test_pin_warnings_only_cover_affected_accounts(
     hass: HomeAssistant,
     accounts: list[SimpleNamespace],

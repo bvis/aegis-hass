@@ -270,7 +270,7 @@ class ChimeStatus(IntEnum):
 
     The hub-wide Chime on/off setting the Ajax app exposes (bottom-left of
     the security screen). Read off `StandaloneDevice.hub.chime_status` inside
-    a space — the same field the official app maps (`tqs.a(space).getChimeStatus()`).
+    a space — the same field the Ajax app shows.
     `CAN_BE_ENABLED` means Chime is supported and currently off; `UNSPECIFIED`
     means the hub doesn't expose the feature at all, so no switch is created.
     """

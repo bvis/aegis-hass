@@ -15,7 +15,11 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import callback
 
-from custom_components.aegis_ajax.const import DOMAIN
+from custom_components.aegis_ajax.const import (
+    ACCOUNT_ROLE_COMMANDS_ONLY,
+    CONF_ACCOUNT_ROLE,
+    DOMAIN,
+)
 
 if TYPE_CHECKING:
     from homeassistant.components import system_health
@@ -45,6 +49,9 @@ async def _system_health_info(hass: HomeAssistant) -> dict[str, Any]:
         info["can_reach_server"] = "no accounts configured"
         return info
 
+    # Commands-only accounts have no connection of their own and share the
+    # spaces of their primary account.
+    entries = [e for e in entries if e.data.get(CONF_ACCOUNT_ROLE) != ACCOUNT_ROLE_COMMANDS_ONLY]
     spaces_total = 0
     hts_connected = 0
     fcm_connected = 0

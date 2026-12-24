@@ -14,6 +14,7 @@ fix is physical (check hub power, firewall, etc.).
 from __future__ import annotations
 
 import inspect
+import re
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.repairs import RepairsFlow
@@ -124,6 +125,9 @@ def async_register_service_pin_transition(
 ) -> None:
     """Warn per account without saving the supplied PIN or its stored hash."""
     issue_id = _issue_id("service_pin_required", f"{service}:{entry_id}")
+    # Home Assistant copies a persistent notice whole into the diagnostics
+    # download, and the entry title carries the account's email.
+    entry_title = re.sub(r"(\w)[^\s()@]*@[^\s()]+", r"\1…", entry_title)
     _reset_ignored_transition_issue(hass, issue_id)
     ir.async_create_issue(
         hass,
@@ -499,7 +503,6 @@ class FcmCredentialsRepairFlow(RepairsFlow):
                 # The entry vanished between the repair being raised and
                 # the user clicking Submit. Nothing to fix.
                 return self.async_abort(reason="entry_missing")
-            self.hass.config_entries.async_update_entry(entry, data={**entry.data, **user_input})
             # Drop the rejection marker BEFORE the reload runs the
             # registration, or an unchanged set short-circuits it (#464).
             await Store(
@@ -507,7 +510,13 @@ class FcmCredentialsRepairFlow(RepairsFlow):
                 FCM_STORAGE_VERSION,
                 fcm_store_key(FCM_REJECTED_STORAGE_KEY, self._entry_id),
             ).async_remove()
-            await self.hass.config_entries.async_reload(self._entry_id)
+            from custom_components.aegis_ajax import update_listener_reloads  # noqa: PLC0415
+
+            data = {**entry.data, **{k: v.strip() for k, v in user_input.items()}}
+            listener_reloads = update_listener_reloads(entry, data, entry.options)
+            self.hass.config_entries.async_update_entry(entry, data=data)
+            if not listener_reloads:
+                self.hass.config_entries.async_schedule_reload(self._entry_id)
             return self.async_create_entry(data={})
 
         # Pre-fill with the currently-stored values so the user only

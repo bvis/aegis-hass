@@ -1225,7 +1225,7 @@ class DevicesApi:
         # Send channels exactly as given. Channelled devices (relay, socket,
         # wall/light switch) pass an explicit `[channel]`; a hub-attached
         # SmartLock (#219) passes `[1]` (CHANNEL_1) — the Ajax app always sends
-        # the lock on/off command on channel 1 (decompiled), and an on/off with
+        # the lock on/off command on channel 1, and an on/off with
         # no channel is accepted-but-inert.
         request = request_pb2.DeviceCommandDeviceOnRequest(
             hub_id=command.hub_id,

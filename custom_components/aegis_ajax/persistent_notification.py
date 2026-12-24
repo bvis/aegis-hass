@@ -26,6 +26,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.util import dt as dt_util
 
 from custom_components.aegis_ajax.const import DOMAIN
+from custom_components.aegis_ajax.notification_event_parser import is_recovery
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -97,6 +98,9 @@ class AjaxPersistentNotifier:
         (the dispatch path), so ``async_create`` is used directly.
         """
         if not self._enabled or event_type not in self._event_types:
+            return
+        # Not an incident, and it would replace the card of the one it ends.
+        if is_recovery(event_type, data):
             return
         title, message, notification_id = self._format(event_type, data)
         persistent_notification.async_create(

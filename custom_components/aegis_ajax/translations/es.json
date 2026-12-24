@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Qué eventos generan una notificación persistente. Por defecto, incidentes reales (alarma, pánico, sabotaje, fuego, CO, inundación, rotura de cristal). Añade armado/desarmado, movimiento o timbre si también los quieres."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Introduce un código PIN o desactiva la opción de requerirlo.",
+            "pin_not_numeric": "El PIN solo puede tener dígitos: el panel de alarma muestra un teclado numérico."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Actualizar imágenes de alarma de las cámaras",
+            "description": "Importa las fotos de alarma recientes a álbumes locales sin hacer una foto nueva. Las de alarmas nuevas se importan solas. La importación manual está limitada a una cada cinco minutos por espacio, con una consulta del historial y diez descargas de medios como máximo; los álbumes locales completos se omiten.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Entidad",
+                    "description": "Panel de alarma del espacio que se quiere importar. Si se omite, importa de todos los espacios configurados."
                 }
             }
         },
@@ -701,10 +705,13 @@
             "message": "La conexión de red del hub (HTS) no está activa ahora mismo; la actualización manual no puede ejecutarse."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "Las fotos de alarma de este espacio se acaban de actualizar; espera {seconds} segundos más e inténtalo de nuevo."
         },
         "manual_refresh_rate_limited": {
             "message": "Acabas de pedir una actualización del hub; espera {seconds} segundos más e inténtalo de nuevo."
+        },
+        "pressed_too_soon": {
+            "message": "Este botón se acaba de pulsar; espera {seconds} segundos más e inténtalo de nuevo."
         },
         "photo_capture_failed": {
             "message": "La captura de la foto no se completó. El hub puede haber rechazado la solicitud o no devolvió ninguna imagen; consulta los registros para más detalles."

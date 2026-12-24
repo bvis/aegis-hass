@@ -40,7 +40,6 @@ def _coordinator(tmp_path: Path) -> AjaxCobrandedCoordinator:
     coordinator._seen_alarm_push_ids = {}
     coordinator._imported_alarm_notification_ids = {}
     coordinator.photo_revisions = {}
-    coordinator.last_photo_urls = {}
     coordinator.async_update_listeners = MagicMock()
     return coordinator
 

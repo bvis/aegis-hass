@@ -73,7 +73,7 @@ class SpacesApi:
     def extract_chime_status(proto_space: Any) -> ChimeStatus:  # noqa: ANN401
         """Pull the hub-wide Chime status off the full space snapshot (#239).
 
-        Mirrors the official app's `tqs.a(space)`: walk `space.devices`, take
+        Same source as the Ajax app: walk `space.devices`, take
         the `StandaloneDevice` whose `device` oneof is `hub`, and read its
         `chime_status`. Only the heavy `get_space_snapshot` carries the full
         `Space` (with `devices`); the lighter `list_spaces` returns a

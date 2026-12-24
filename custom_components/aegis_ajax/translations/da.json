@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Hvilke hændelser der udløser en vedvarende notifikation. Som standard reelle hændelser (alarm, panik, sabotage, brand, CO, oversvømmelse, glasbrud). Tilføj aktiver/deaktiver, bevægelse eller dørklokke, hvis du også ønsker disse."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Indtast en PIN-kode, eller slå kravet om PIN-kode fra.",
+            "pin_not_numeric": "PIN-koden må kun indeholde cifre: alarmpanelet viser et numerisk tastatur."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Opdater alarmbilleder fra kameraer",
+            "description": "Importerer nylige alarmbilleder til lokale album uden at tage et nyt billede. Billeder fra nye alarmer importeres automatisk. Manuel import er begrænset til én gang hvert femte minut pr. område med én historikforespørgsel og højst ti medieoverførsler; komplette lokale album springes over.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Entitet",
+                    "description": "Alarmpanelet for det område, der skal importeres. Hvis det udelades, importeres der fra alle konfigurerede områder."
                 }
             }
         },
@@ -385,8 +389,8 @@
             "description": "Ajax-serverne er holdt op med at acceptere forespørgsler fra denne version af integrationen, så den kan ikke logge ind, opdatere tilstande eller sende kommandoer. Din konto og dine loginoplysninger er i orden. Opdater Aegis for Ajax til den nyeste version, og genstart Home Assistant. Denne reparation forsvinder af sig selv, når Ajax accepterer integrationen igen."
         },
         "fcm_never_delivered": {
-            "title": "Push notifications are not arriving",
-            "description": "Aegis has seen {events} events from your hub while the push client was running, and not one of them arrived over push. Your alarm state is not affected — it comes from the hub connection and from polling, never from push — but real-time events such as doorbell rings and intrusion alarms reach Home Assistant only over push, so those are being lost.\n\nThree things produce this and they look identical from here: the four FCM values may belong to a Firebase project your co-branded app's push provider does not send through, another registration may be holding your Ajax account's push destination, or the push connection may never have completed.\n\nWhat helps: re-enter the four values for your co-branded app, under Settings > Repairs or in the integration options. If the same Ajax account is used by another Home Assistant instance, try a separate account for this integration. This notice clears by itself as soon as one push arrives."
+            "title": "Push-notifikationer når ikke frem",
+            "description": "Aegis har set {events} hændelser fra din hub, mens push-klienten kørte, og ikke én af dem kom via push. Alarmens tilstand er ikke påvirket: den kommer fra forbindelsen til hubben og fra polling, aldrig fra push. Men hændelser i realtid, som dørklokken eller en indbrudsalarm, når kun Home Assistant via push, så de går tabt.\n\nTre ting kan give dette, og de ser ens ud herfra: de fire FCM-værdier kan tilhøre et Firebase-projekt, som din apps push-udbyder ikke sender igennem, en anden registrering kan optage din Ajax-kontos push-modtager, eller push-forbindelsen er måske aldrig blevet fuldført.\n\nDet hjælper: indtast de fire værdier for din app igen under Indstillinger > Reparationer eller i integrationens indstillinger. Hvis en anden Home Assistant-instans bruger den samme Ajax-konto, så prøv en separat konto til denne integration. Denne besked forsvinder af sig selv, så snart ét push når frem."
         },
         "pin_code_update": {
             "title": "Angiv alarm-PIN'en igen",
@@ -701,10 +705,13 @@
             "message": "Hub-netværksforbindelsen (HTS) er ikke aktiv lige nu; den manuelle opdatering kan ikke udføres."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "Alarmbillederne for dette område er lige blevet opdateret; vent {seconds} sekunder mere, og prøv igen."
         },
         "manual_refresh_rate_limited": {
             "message": "Hub-opdatering blev netop anmodet om; vent {seconds} sekunder mere, og prøv igen."
+        },
+        "pressed_too_soon": {
+            "message": "Der er lige blevet trykket på denne knap; vent {seconds} sekunder mere, og prøv igen."
         },
         "photo_capture_failed": {
             "message": "Fotooptagelsen blev ikke gennemført. Hub'en har muligvis afvist anmodningen eller ikke returneret et billede; se logfilerne for detaljer."

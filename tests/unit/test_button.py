@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.aegis_ajax.api.models import (  # noqa: E402
     Device,
@@ -245,8 +246,6 @@ class TestRefreshHubButtonPress:
 
     @pytest.mark.asyncio
     async def test_press_propagates_coordinator_error(self) -> None:
-        from homeassistant.exceptions import HomeAssistantError
-
         button, coordinator = self._make_button()
         coordinator.async_request_manual_refresh.side_effect = HomeAssistantError(
             translation_domain="aegis_ajax",
@@ -296,7 +295,7 @@ class TestCapturePhotoButtonFailures:
             )
         }
         coordinator.rooms = {}
-        coordinator.last_photo_urls = {}
+        coordinator.photo_revisions = {}
         coordinator._devices_api = MagicMock()
         coordinator._devices_api.capture_photo = AsyncMock(return_value=True)
         coordinator._media_api = MagicMock()
@@ -318,8 +317,6 @@ class TestCapturePhotoButtonFailures:
 
     @pytest.mark.asyncio
     async def test_capture_not_accepted_raises(self) -> None:
-        from homeassistant.exceptions import HomeAssistantError
-
         button, coordinator = self._make_button()
         coordinator._devices_api.capture_photo = AsyncMock(return_value=False)
 
@@ -330,8 +327,6 @@ class TestCapturePhotoButtonFailures:
     @pytest.mark.asyncio
     async def test_no_push_listener_raises(self) -> None:
         """The listener is still absent during the first seconds of setup."""
-        from homeassistant.exceptions import HomeAssistantError
-
         button, coordinator = self._make_button()
         coordinator._notification_listener = None
 
@@ -347,8 +342,6 @@ class TestCapturePhotoButtonFailures:
         says nothing. Without credentials the photo can never come back, and
         the capture request must not be sent at all.
         """
-        from homeassistant.exceptions import HomeAssistantError
-
         button, coordinator = self._make_button()
         coordinator._notification_listener.has_fcm_credentials = False
 
@@ -359,8 +352,6 @@ class TestCapturePhotoButtonFailures:
 
     @pytest.mark.asyncio
     async def test_notification_timeout_raises(self) -> None:
-        from homeassistant.exceptions import HomeAssistantError
-
         button, coordinator = self._make_button()
         coordinator._notification_listener.wait_for_notification_id = AsyncMock(return_value=None)
 
@@ -370,8 +361,6 @@ class TestCapturePhotoButtonFailures:
 
     @pytest.mark.asyncio
     async def test_no_url_raises(self) -> None:
-        from homeassistant.exceptions import HomeAssistantError
-
         button, coordinator = self._make_button()
         coordinator._media_api.get_photo_url = AsyncMock(return_value=None)
 
@@ -382,8 +371,6 @@ class TestCapturePhotoButtonFailures:
     @pytest.mark.asyncio
     async def test_rejected_download_raises(self) -> None:
         """The button downloads through the bounded, non-redirecting helper."""
-        from homeassistant.exceptions import HomeAssistantError
-
         button, _ = self._make_button()
         with (
             patch("homeassistant.helpers.aiohttp_client.async_get_clientsession"),
@@ -406,11 +393,34 @@ class TestCapturePhotoButtonFailures:
                 "custom_components.aegis_ajax.photo_download.async_download_photo",
                 AsyncMock(return_value=b"jpeg"),
             ),
-            patch("custom_components.aegis_ajax.photo_storage.save_photo", AsyncMock()) as save,
+            patch(
+                "custom_components.aegis_ajax.photo_storage.save_photo",
+                AsyncMock(return_value="/media/last.jpg"),
+            ) as save,
         ):
             await button.async_press()
         assert save.await_args.args[1] == b"jpeg"
-        assert coordinator.last_photo_urls["cam-1"] == "https://x.ajax.systems/p.jpg"
+        # The camera drops its old copy and reads the saved photo.
+        assert coordinator.photo_revisions == {"cam-1": 1}
+
+    @pytest.mark.asyncio
+    async def test_a_photo_that_could_not_be_saved_raises(self) -> None:
+        button, coordinator = self._make_button()
+        with (
+            patch("homeassistant.helpers.aiohttp_client.async_get_clientsession"),
+            patch(
+                "custom_components.aegis_ajax.photo_download.async_download_photo",
+                AsyncMock(return_value=b"jpeg"),
+            ),
+            patch(
+                "custom_components.aegis_ajax.photo_storage.save_photo",
+                AsyncMock(return_value=None),
+            ),
+            pytest.raises(HomeAssistantError) as exc,
+        ):
+            await button.async_press()
+        assert exc.value.translation_key == "photo_capture_failed"
+        assert coordinator.photo_revisions == {}
 
 
 def _make_siren(device_type: str = "home_siren") -> Device:
@@ -451,7 +461,7 @@ class TestSirenSoundTestButton:
         assert [e.unique_id for e in sirens] == ["aegis_ajax_siren-1_siren_sound_test"]
 
     @pytest.mark.asyncio
-    async def test_press_sends_once_and_drops_a_press_too_soon(self) -> None:
+    async def test_press_sends_once_and_refuses_a_press_too_soon(self) -> None:
         from custom_components.aegis_ajax.button import AjaxSirenSoundTestButton
 
         coordinator = MagicMock()
@@ -460,16 +470,16 @@ class TestSirenSoundTestButton:
         button = AjaxSirenSoundTestButton(coordinator, "siren-1")  # type: ignore[arg-type]
 
         await button.async_press()
-        await button.async_press()
+        with pytest.raises(HomeAssistantError) as exc:
+            await button.async_press()
 
+        assert exc.value.translation_key == "pressed_too_soon"
         coordinator.devices_api.start_sound_test.assert_awaited_once_with(  # type: ignore[attr-defined]
             "hub-1", "siren-1", "home_siren"
         )
 
     @pytest.mark.asyncio
     async def test_refusal_raises_translated_error(self) -> None:
-        from homeassistant.exceptions import HomeAssistantError
-
         from custom_components.aegis_ajax.api.devices import DeviceCommandError
         from custom_components.aegis_ajax.button import AjaxSirenSoundTestButton
 
@@ -486,9 +496,30 @@ class TestSirenSoundTestButton:
             await button.async_press()
         assert exc.value.translation_key == "command_permission_denied"
 
+    @pytest.mark.asyncio
+    async def test_a_press_that_failed_also_has_to_wait(self) -> None:
+        from custom_components.aegis_ajax.api.devices import DeviceCommandError
+        from custom_components.aegis_ajax.button import AjaxSirenSoundTestButton
+
+        coordinator = MagicMock()
+        coordinator.devices = {"siren-1": _make_siren()}
+        coordinator.devices_api.start_sound_test = AsyncMock(  # type: ignore[attr-defined]
+            side_effect=[DeviceCommandError("sound_test: hub_offline", reason="hub_offline"), None]
+        )
+        button = AjaxSirenSoundTestButton(coordinator, "siren-1")  # type: ignore[arg-type]
+
+        with pytest.raises(HomeAssistantError) as exc:
+            await button.async_press()
+        assert exc.value.translation_key != "pressed_too_soon"
+        with pytest.raises(HomeAssistantError) as exc:
+            await button.async_press()
+
+        assert exc.value.translation_key == "pressed_too_soon"
+        assert coordinator.devices_api.start_sound_test.await_count == 1  # type: ignore[attr-defined]
+
 
 class TestRestoreAfterAlarmButton:
-    """#572: one hub command per press, repeat presses dropped."""
+    """#572: one hub command per press, repeat presses refused."""
 
     def _make_button(self) -> tuple[object, object]:
         from custom_components.aegis_ajax.button import AjaxRestoreAfterAlarmButton
@@ -500,13 +531,29 @@ class TestRestoreAfterAlarmButton:
         return button, coordinator
 
     @pytest.mark.asyncio
-    async def test_press_restores_once_and_drops_quick_repeats(self) -> None:
+    async def test_press_restores_once_and_refuses_quick_repeats(self) -> None:
         button, coordinator = self._make_button()
 
         await button.async_press()
-        await button.async_press()
+        with pytest.raises(HomeAssistantError) as exc:
+            await button.async_press()
 
+        assert exc.value.translation_key == "pressed_too_soon"
+        assert int(exc.value.translation_placeholders["seconds"]) > 0
         coordinator.async_restore_after_alarm.assert_awaited_once_with("hub-1")
+
+    @pytest.mark.asyncio
+    async def test_a_press_that_failed_also_has_to_wait(self) -> None:
+        button, coordinator = self._make_button()
+        coordinator.async_restore_after_alarm.side_effect = [HomeAssistantError("no hub"), None]
+
+        with pytest.raises(HomeAssistantError, match="no hub"):
+            await button.async_press()
+        with pytest.raises(HomeAssistantError) as exc:
+            await button.async_press()
+
+        assert exc.value.translation_key == "pressed_too_soon"
+        assert coordinator.async_restore_after_alarm.await_count == 1
 
     def test_follows_hts_availability(self) -> None:
         button, coordinator = self._make_button()

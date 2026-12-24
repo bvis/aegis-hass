@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Ce evenimente generează o notificare persistentă. Implicit, incidente reale (alarmă, panică, sabotaj, incendiu, CO, inundație, spargere de geam). Adaugă armare/dezarmare, mișcare sau sonerie dacă le vrei și pe acestea."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Introdu un cod PIN sau dezactivează solicitarea lui.",
+            "pin_not_numeric": "PIN-ul poate conține doar cifre: panoul de alarmă afișează o tastatură numerică."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Actualizează imaginile de alarmă ale camerelor",
+            "description": "Importă fotografiile de alarmă recente în albume locale fără a face o fotografie nouă. Cele de la alarmele noi se importă singure. Importul manual este limitat la unul la cinci minute pentru fiecare spațiu, cu o interogare a istoricului și cel mult zece descărcări media; albumele locale complete sunt omise.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Entitate",
+                    "description": "Panoul de alarmă al spațiului de importat. Dacă lipsește, importă din toate spațiile configurate."
                 }
             }
         },
@@ -385,8 +389,8 @@
             }
         },
         "fcm_never_delivered": {
-            "title": "Push notifications are not arriving",
-            "description": "Aegis has seen {events} events from your hub while the push client was running, and not one of them arrived over push. Your alarm state is not affected — it comes from the hub connection and from polling, never from push — but real-time events such as doorbell rings and intrusion alarms reach Home Assistant only over push, so those are being lost.\n\nThree things produce this and they look identical from here: the four FCM values may belong to a Firebase project your co-branded app's push provider does not send through, another registration may be holding your Ajax account's push destination, or the push connection may never have completed.\n\nWhat helps: re-enter the four values for your co-branded app, under Settings > Repairs or in the integration options. If the same Ajax account is used by another Home Assistant instance, try a separate account for this integration. This notice clears by itself as soon as one push arrives."
+            "title": "Notificările push nu ajung",
+            "description": "Aegis a văzut {events} evenimente de la hub cât timp rula clientul push și niciunul nu a ajuns prin push. Starea alarmei nu este afectată: vine din conexiunea cu hubul și din interogarea periodică, niciodată din push. Dar evenimentele în timp real, cum ar fi soneria sau o alarmă de intruziune, ajung în Home Assistant doar prin push, așa că se pierd.\n\nTrei lucruri pot provoca asta și de aici arată la fel: cele patru valori FCM pot aparține unui proiect Firebase prin care furnizorul push al aplicației tale nu trimite, o altă înregistrare poate ocupa destinația push a contului tău Ajax sau conexiunea push poate să nu se fi finalizat niciodată.\n\nCe ajută: introdu din nou cele patru valori pentru aplicația ta în Setări > Reparații sau în opțiunile integrării. Dacă același cont Ajax este folosit de altă instanță Home Assistant, încearcă un cont separat pentru această integrare. Acest anunț dispare singur imediat ce ajunge un push."
         },
         "pin_code_update": {
             "title": "Setează din nou PIN-ul alarmei",
@@ -701,10 +705,13 @@
             "message": "Conexiunea de rețea a hub-ului (HTS) nu este activă acum; reîmprospătarea manuală nu poate rula."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "Fotografiile de alarmă ale acestui spațiu tocmai au fost actualizate; mai așteaptă {seconds} secunde și încearcă din nou."
         },
         "manual_refresh_rate_limited": {
             "message": "Reîmprospătarea hub-ului tocmai a fost cerută; așteaptă încă {seconds} secunde și încearcă din nou."
+        },
+        "pressed_too_soon": {
+            "message": "Acest buton tocmai a fost apăsat; mai așteaptă {seconds} secunde și încearcă din nou."
         },
         "photo_capture_failed": {
             "message": "Capturarea fotografiei nu s-a finalizat. Hub-ul ar fi putut respinge cererea sau nu a returnat nicio imagine; verifică jurnalele pentru detalii."

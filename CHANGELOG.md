@@ -25,6 +25,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Doors & Windows, Batteries and Cameras labels stayed empty (#747).** They now get their entities when Home Assistant starts, and so do entities added since the last start. A label is only created when something uses it. Thanks @kurtenweb for the report.
 - **Two blueprints found no entities on their own (#747).** Intrusion Alarm + Capture took no photos and Low Battery Weekly Summary listed nothing unless you had picked the entities by hand. Re-import both blueprints to get the fix. In your own templates, use `aegis_doors_windows`, `aegis_batteries` and `aegis_cameras`.
 - **The Cameras label only covers cameras and Capture photo buttons (#747).** It was also meant for every other button, such as the siren test and Restore after alarm, which the intrusion blueprint would have pressed.
+- **A detector going back to normal was taken for a new alert.** The end of a vibration or tilt could turn its sensor on again, and the end of a tamper or fire replaced the persistent notification of the real alert. That no longer happens, and the logbook and the activity card show it as restored. The event itself still fires, with `transition: recovered`.
+- **Old alarm pushes with photos were not discarded.** After a reconnection, an alarm from hours ago could be announced as new when it came with photos.
+- **Disabling the security event entity stopped everything that depends on it.** Device triggers, the logbook and the persistent notifications keep working with that entity disabled.
+- **Saving new push credentials restarted the integration twice.** It now restarts once, also from the repair notice.
+- **Push notices stayed in Repairs after the problem was gone.** They now clear once push works again or when you remove the push credentials.
+- **Turning on the PIN without setting one left an alarm you could not disarm from Home Assistant.** The options now ask for the PIN, which has to be digits only because the panel shows a numeric keypad.
+- **A failed login emptied the form.** Everything except the password stays filled in.
+- **Capture photo could keep showing the previous photo.** The camera now shows the new one, and the button gives an error if the photo could not be saved.
+- **Restore after alarm and the siren test did nothing when pressed again too soon.** They now say how many seconds to wait, so an automation that presses them too often stops at that step.
+- **Dimming a light to the minimum could send 0 %.** The lowest step is now 1 %.
+- **Diagnostics and logs could include names.** The label of a commands-only account and your email in a PIN notice are now hidden, and a log warning about groups no longer carries readable text.
+- **Missing translations.** The alarm photo import, the notice about push notifications that never arrive and some Danish alarm texts were still in English.
 
 ## [1.36.1] - 2026-12-17
 

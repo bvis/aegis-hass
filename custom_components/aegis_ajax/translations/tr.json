@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Hangi olayların kalıcı bildirim oluşturacağı. Varsayılan olarak gerçek olaylar (alarm, panik, kurcalama, yangın, CO, su baskını, cam kırılması). Kurma/çözme, hareket veya zili de istiyorsanız ekleyin."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Bir PIN kodu girin veya PIN zorunluluğunu kapatın.",
+            "pin_not_numeric": "PIN yalnızca rakam içerebilir: alarm paneli sayısal tuş takımı gösterir."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Kameraların alarm görüntülerini yenile",
+            "description": "Yeni fotoğraf çekmeden son alarm fotoğraflarını yerel albümlere aktarır. Yeni alarmların fotoğrafları kendiliğinden aktarılır. Elle aktarma, alan başına beş dakikada bir ile sınırlıdır; bir geçmiş sorgusu ve en fazla on medya indirmesi yapar, tamamlanmış yerel albümleri atlar.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Varlık",
+                    "description": "Aktarılacak alanın alarm paneli. Belirtilmezse yapılandırılmış tüm alanlardan aktarılır."
                 }
             }
         },
@@ -385,8 +389,8 @@
             }
         },
         "fcm_never_delivered": {
-            "title": "Push notifications are not arriving",
-            "description": "Aegis has seen {events} events from your hub while the push client was running, and not one of them arrived over push. Your alarm state is not affected — it comes from the hub connection and from polling, never from push — but real-time events such as doorbell rings and intrusion alarms reach Home Assistant only over push, so those are being lost.\n\nThree things produce this and they look identical from here: the four FCM values may belong to a Firebase project your co-branded app's push provider does not send through, another registration may be holding your Ajax account's push destination, or the push connection may never have completed.\n\nWhat helps: re-enter the four values for your co-branded app, under Settings > Repairs or in the integration options. If the same Ajax account is used by another Home Assistant instance, try a separate account for this integration. This notice clears by itself as soon as one push arrives."
+            "title": "Push bildirimleri ulaşmıyor",
+            "description": "Aegis, push istemcisi çalışırken hub'ınızdan {events} olay gördü ve hiçbiri push üzerinden gelmedi. Alarm durumunuz etkilenmez: hub bağlantısından ve düzenli sorgulamadan gelir, hiçbir zaman push'tan gelmez. Ancak kapı zili veya izinsiz giriş alarmı gibi gerçek zamanlı olaylar Home Assistant'a yalnızca push ile ulaşır, bu yüzden kayboluyorlar.\n\nBunun üç nedeni olabilir ve buradan ayırt edilemezler: dört FCM değeri, uygulamanızın push sağlayıcısının kullanmadığı bir Firebase projesine ait olabilir, başka bir kayıt Ajax hesabınızın push hedefini tutuyor olabilir ya da push bağlantısı hiç tamamlanmamış olabilir.\n\nNe yardımcı olur: uygulamanızın dört değerini Ayarlar > Onarımlar altında veya entegrasyon seçeneklerinde yeniden girin. Aynı Ajax hesabını başka bir Home Assistant kullanıyorsa bu entegrasyon için ayrı bir hesap deneyin. İlk push ulaşır ulaşmaz bu bildirim kendiliğinden kaybolur."
         },
         "pin_code_update": {
             "title": "Alarm PIN'ini yeniden ayarlayın",
@@ -701,10 +705,13 @@
             "message": "Hub ağ bağlantısı (HTS) şu anda etkin değil; manuel yenileme çalıştırılamaz."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "Bu alanın alarm fotoğrafları az önce yenilendi; {seconds} saniye daha bekleyip yeniden deneyin."
         },
         "manual_refresh_rate_limited": {
             "message": "Hub yenilemesi az önce istendi; {seconds} saniye daha bekleyin ve tekrar deneyin."
+        },
+        "pressed_too_soon": {
+            "message": "Bu düğmeye az önce basıldı; {seconds} saniye daha bekleyip yeniden deneyin."
         },
         "photo_capture_failed": {
             "message": "Fotoğraf çekimi tamamlanmadı. Hub isteği reddetmiş veya hiç görüntü döndürmemiş olabilir; ayrıntılar için günlükleri kontrol edin."

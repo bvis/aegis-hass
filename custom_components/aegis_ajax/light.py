@@ -5,11 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, cast
 
-from homeassistant.components.light import (
-    ATTR_BRIGHTNESS,
-    ColorMode,
-    LightEntity,
-)
+from homeassistant.components.light import ColorMode, LightEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from custom_components.aegis_ajax.api.models import DeviceCommand
@@ -25,6 +21,10 @@ if TYPE_CHECKING:
     from custom_components.aegis_ajax.api.models import Device
 
 _LOGGER = logging.getLogger(__name__)
+
+# Home Assistant 2026.12 deprecates its constant; the enum that replaces it is
+# missing on the oldest version we support.
+ATTR_BRIGHTNESS = "brightness"
 
 # One action at a time: never send Ajax more requests than the app would.
 PARALLEL_UPDATES = 1
@@ -110,7 +110,8 @@ class AjaxLight(CoordinatorEntity[AjaxCobrandedCoordinator], LightEntity):
         # non-dimmer light switches. Brightness goes first so the light comes
         # on at the requested level instead of flashing the old one.
         if ATTR_BRIGHTNESS in kwargs:
-            brightness_pct = round(cast("int", kwargs[ATTR_BRIGHTNESS]) * 100 / 255)
+            # The dimmest step rounds to 0 %, which the light can't show.
+            brightness_pct = max(1, round(cast("int", kwargs[ATTR_BRIGHTNESS]) * 100 / 255))
             cmd = DeviceCommand.set_brightness(
                 hub_id=self._hub_id,
                 device_id=self._device_id,

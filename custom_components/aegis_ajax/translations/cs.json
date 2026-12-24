@@ -143,6 +143,10 @@
                     "persistent_notification_events": "Které události vyvolají trvalé oznámení. Výchozí jsou skutečné incidenty (alarm, panika, sabotáž, požár, CO, zaplavení, rozbití skla). Přidejte zapnutí/vypnutí ostrahy, pohyb nebo zvonek, pokud je chcete také."
                 }
             }
+        },
+        "error": {
+            "pin_required": "Zadejte PIN kód, nebo vypněte jeho vyžadování.",
+            "pin_not_numeric": "PIN může obsahovat pouze číslice: panel alarmu zobrazuje číselnou klávesnici."
         }
     },
     "system_health": {
@@ -241,12 +245,12 @@
             }
         },
         "refresh_alarm_images": {
-            "name": "Refresh alarm camera images",
-            "description": "Import recent alarm photos into local albums without taking a new photo. New alarm pushes import automatically. Manual backfill is limited to once per five minutes per space, with one history query and at most ten media streams; completed local albums are skipped.",
+            "name": "Obnovit snímky alarmů z kamer",
+            "description": "Importuje nedávné fotografie alarmů do místních alb bez pořízení nové fotografie. Fotografie nových alarmů se importují samy. Ruční import je omezen na jeden za pět minut na prostor, s jedním dotazem do historie a nejvýše deseti stahováními médií; úplná místní alba se přeskočí.",
             "fields": {
                 "entity_id": {
-                    "name": "Entity",
-                    "description": "Alarm panel entity for the space to import. If omitted, imports from every configured space."
+                    "name": "Entita",
+                    "description": "Panel alarmu prostoru, který se má importovat. Bez zadání se importuje ze všech nastavených prostorů."
                 }
             }
         },
@@ -385,8 +389,8 @@
             }
         },
         "fcm_never_delivered": {
-            "title": "Push notifications are not arriving",
-            "description": "Aegis has seen {events} events from your hub while the push client was running, and not one of them arrived over push. Your alarm state is not affected — it comes from the hub connection and from polling, never from push — but real-time events such as doorbell rings and intrusion alarms reach Home Assistant only over push, so those are being lost.\n\nThree things produce this and they look identical from here: the four FCM values may belong to a Firebase project your co-branded app's push provider does not send through, another registration may be holding your Ajax account's push destination, or the push connection may never have completed.\n\nWhat helps: re-enter the four values for your co-branded app, under Settings > Repairs or in the integration options. If the same Ajax account is used by another Home Assistant instance, try a separate account for this integration. This notice clears by itself as soon as one push arrives."
+            "title": "Push oznámení nedorazila",
+            "description": "Aegis zaznamenal {events} událostí z vašeho hubu, zatímco běžel push klient, a ani jedna nepřišla přes push. Stav alarmu tím není ovlivněn: pochází ze spojení s hubem a z pravidelného dotazování, nikdy z push. Události v reálném čase, jako zvonek nebo poplach při vniknutí, se ale do Home Assistantu dostanou jen přes push, takže se ztrácejí.\n\nMůže to mít tři příčiny, které odsud nelze rozlišit: čtyři hodnoty FCM mohou patřit projektu Firebase, přes který poskytovatel push vaší aplikace neodesílá, cíl push vašeho účtu Ajax může držet jiná registrace, nebo se spojení push možná nikdy nedokončilo.\n\nCo pomůže: zadejte znovu čtyři hodnoty pro svou aplikaci v Nastavení > Opravy nebo v možnostech integrace. Pokud stejný účet Ajax používá jiná instance Home Assistantu, zkuste pro tuto integraci samostatný účet. Toto upozornění zmizí samo, jakmile dorazí první push."
         },
         "pin_code_update": {
             "title": "Znovu nastavte PIN alarmu",
@@ -701,10 +705,13 @@
             "message": "Síťové spojení huba (HTS) momentálně není aktivní; ruční aktualizaci nelze spustit."
         },
         "alarm_backfill_rate_limited": {
-            "message": "Alarm photos were recently refreshed for this space; wait {seconds} more seconds and try again."
+            "message": "Fotografie alarmů tohoto prostoru byly právě obnoveny; počkejte ještě {seconds} s a zkuste to znovu."
         },
         "manual_refresh_rate_limited": {
             "message": "Aktualizace huba byla právě vyžádána; počkejte ještě {seconds} sekund a zkuste to znovu."
+        },
+        "pressed_too_soon": {
+            "message": "Toto tlačítko bylo právě stisknuto; počkejte ještě {seconds} s a zkuste to znovu."
         },
         "photo_capture_failed": {
             "message": "Pořízení fotografie nebylo dokončeno. Hub mohl požadavek odmítnout nebo nevrátil žádný snímek; podrobnosti najdete v protokolech."
