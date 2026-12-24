@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from functools import wraps
+from typing import TYPE_CHECKING, Any, Concatenate
+
+import grpc
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable, Coroutine
+
     from custom_components.aegis_ajax.api.client import AjaxGrpcClient
 
 _LOGGER = logging.getLogger(__name__)
@@ -23,12 +28,35 @@ class SecurityError(Exception):
     """Raised when a security command fails."""
 
 
+def _retry_after_relogin[**P](
+    command: Callable[Concatenate[SecurityApi, P], Coroutine[Any, Any, None]],
+) -> Callable[Concatenate[SecurityApi, P], Coroutine[Any, Any, None]]:
+    """Send a command again, once, when Ajax rejected it for its session."""
+
+    @wraps(command)
+    async def wrapper(api: SecurityApi, /, *args: P.args, **kwargs: P.kwargs) -> None:
+        token = api._client.session.session_token
+        try:
+            return await command(api, *args, **kwargs)
+        except grpc.aio.AioRpcError as err:
+            if api.relogin is None or err.code() is not grpc.StatusCode.UNAUTHENTICATED:
+                raise
+            await api.relogin(token)
+        return await command(api, *args, **kwargs)
+
+    return wrapper
+
+
 class SecurityApi:
     """API operations for arming/disarming."""
 
     def __init__(self, client: AjaxGrpcClient) -> None:
         self._client = client
+        # Takes the rejected token. Set for commands-only accounts, which have
+        # no poll that would notice an expired session.
+        self.relogin: Callable[[str | None], Awaitable[None]] | None = None
 
+    @_retry_after_relogin
     async def arm(self, space_id: str, ignore_alarms: bool = False) -> None:
         from systems.ajax.api.mobile.v2.common.space import space_locator_pb2  # noqa: PLC0415
         from systems.ajax.api.mobile.v2.space.security import (  # noqa: PLC0415
@@ -53,6 +81,7 @@ class SecurityApi:
             raise SecurityError(error_type)
         _LOGGER.debug("Armed space %s", space_id)
 
+    @_retry_after_relogin
     async def disarm(self, space_id: str) -> None:
 
         import asyncio  # noqa: PLC0415
@@ -87,6 +116,7 @@ class SecurityApi:
                 continue
             raise SecurityError(error_type)
 
+    @_retry_after_relogin
     async def arm_night_mode(self, space_id: str, ignore_alarms: bool = False) -> None:
 
         from systems.ajax.api.mobile.v2.common.space import space_locator_pb2  # noqa: PLC0415
@@ -112,6 +142,7 @@ class SecurityApi:
             raise SecurityError(error_type)
         _LOGGER.debug("Armed space %s in night mode", space_id)
 
+    @_retry_after_relogin
     async def disarm_from_night_mode(self, space_id: str) -> None:
 
         from systems.ajax.api.mobile.v2.common.space import space_locator_pb2  # noqa: PLC0415
@@ -132,6 +163,7 @@ class SecurityApi:
             raise SecurityError(response.failure.WhichOneof("error") or "disarm_rejected")
         _LOGGER.debug("Disarmed space %s from night mode", space_id)
 
+    @_retry_after_relogin
     async def arm_group(self, space_id: str, group_id: str, ignore_alarms: bool = False) -> None:
 
         from systems.ajax.api.mobile.v2.common.space import space_locator_pb2  # noqa: PLC0415
@@ -156,6 +188,7 @@ class SecurityApi:
             raise SecurityError(response.failure.WhichOneof("error") or "arm_group_rejected")
         _LOGGER.debug("Armed group %s in space %s", group_id, space_id)
 
+    @_retry_after_relogin
     async def disarm_group(self, space_id: str, group_id: str) -> None:
 
         from systems.ajax.api.mobile.v2.common.space import space_locator_pb2  # noqa: PLC0415

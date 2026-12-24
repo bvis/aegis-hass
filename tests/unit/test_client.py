@@ -8,13 +8,18 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import grpc
 import pytest
+from v3.mobilegwsvc.service.login_by_password import response_pb2 as login_response_pb2
 
 from custom_components.aegis_ajax.api.client import (
     _KEEPALIVE_START_MS,
     AjaxGrpcClient,
     is_client_rejected,
 )
-from custom_components.aegis_ajax.api.session import AjaxSession
+from custom_components.aegis_ajax.api.session import (
+    AjaxSession,
+    AuthenticationError,
+    InvalidCredentialsError,
+)
 from custom_components.aegis_ajax.const import GRPC_HOST, GRPC_PORT
 
 
@@ -433,6 +438,34 @@ class TestIsClientRejected:
         err = _rpc_error(grpc.StatusCode.UNIMPLEMENTED, "Method not found")
         assert not is_client_rejected(err)
         assert is_client_rejected(err, api_retired=True)
+
+
+class TestLoginRefusal:
+    @pytest.mark.parametrize(
+        ("error", "expected"),
+        [
+            ("invalid_credentials", InvalidCredentialsError),
+            ("account_locked", AuthenticationError),
+        ],
+    )
+    async def test_only_wrong_credentials_need_the_user(
+        self, error: str, expected: type[Exception]
+    ) -> None:
+        response = login_response_pb2.LoginByPasswordResponse()
+        getattr(response.failure, error).SetInParent()
+        client = AjaxGrpcClient(email="test@example.com", password="pass123")
+        client._channel = MagicMock()
+        stub = MagicMock(execute=AsyncMock(return_value=response))
+        with (
+            patch(
+                "custom_components.aegis_ajax.api.client.login_password_grpc"
+                ".LoginByPasswordServiceStub",
+                return_value=stub,
+            ),
+            pytest.raises(AuthenticationError) as exc,
+        ):
+            await client.login()
+        assert type(exc.value) is expected
 
 
 class TestLoginUserRole:

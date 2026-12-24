@@ -13,6 +13,7 @@ import grpc
 from custom_components.aegis_ajax.api.session import (
     AjaxSession,
     AuthenticationError,
+    InvalidCredentialsError,
     TwoFactorRequiredError,
 )
 from custom_components.aegis_ajax.const import (
@@ -347,7 +348,7 @@ class AjaxGrpcClient:
             if error_type == "two_fa_required":
                 raise TwoFactorRequiredError(response.failure.two_fa_required.request_id)
             elif error_type == "invalid_credentials":
-                raise AuthenticationError("Invalid email or password")
+                raise InvalidCredentialsError("Invalid email or password")
             elif error_type == "account_locked":
                 raise AuthenticationError("Account is locked")
             elif error_type == "account_not_confirmed":

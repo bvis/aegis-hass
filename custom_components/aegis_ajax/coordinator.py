@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+import grpc
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CALLBACK_TYPE, Context, Event, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
@@ -20,6 +21,7 @@ from homeassistant.helpers.event import async_call_later, async_track_time_inter
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from custom_components.aegis_ajax._compat import UpdateFailedUnreachable
 from custom_components.aegis_ajax.api import devices_parser
 from custom_components.aegis_ajax.api.client import is_client_rejected
 from custom_components.aegis_ajax.api.devices import DevicesApi
@@ -50,6 +52,7 @@ from custom_components.aegis_ajax.api.models import Device as DeviceModel
 from custom_components.aegis_ajax.api.security import SecurityApi
 from custom_components.aegis_ajax.api.session import (
     AuthenticationError,
+    InvalidCredentialsError,
     TwoFactorRequiredError,
     log_fingerprint,
 )
@@ -521,6 +524,9 @@ class Actor(NamedTuple):
     context: Context | None = None
 
 
+_REFUSED_LOGIN_RETRY = timedelta(minutes=30)
+
+
 class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(
         self,
@@ -554,11 +560,18 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Device ids the platforms saw at setup; None until they ran (#608).
         self._devices_at_setup: set[str] | None = None
         self._client = client
+        # Login refused for something only the user can fix.
         self._reauth_required = False
+        # time.monotonic() before which a login refused for another reason (a
+        # locked account) is not tried again.
+        self._login_retry_at = 0.0
+        self._login_lock = asyncio.Lock()
         self._on_session_persist = on_session_persist
         self._space_ids = space_ids
         self._spaces_api = SpacesApi(client)
         self._security_api = SecurityApi(client)
+        if commands_only:
+            self._security_api.relogin = self._relogin_for_command
         self._devices_api = DevicesApi(client)
         # Last cloud-video session outcome per device (#322), PII-free, for
         # diagnostics: the experimental path's only feedback channel.
@@ -1419,6 +1432,11 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise UpdateFailed(
                     "Ajax rejected this version of the integration; update it and restart"
                 ) from err
+            if isinstance(err, OSError) or (
+                isinstance(err, grpc.aio.AioRpcError)
+                and err.code() in (grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED)
+            ):
+                raise UpdateFailedUnreachable("Could not reach Ajax") from err
             raise UpdateFailed("Error fetching Ajax data") from err
 
     # ------------------------------------------------------------------
@@ -1426,32 +1444,49 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # ------------------------------------------------------------------
 
     async def _ensure_authenticated(self) -> None:
-        """Re-login when the session lost its token. Restore the normal
-        poll interval after a successful re-auth, slow it down to 30 min
-        and raise `ConfigEntryAuthFailed` (surfaces the HA "Reconfigure"
-        banner) when credentials are no longer accepted.
+        """Re-login when the session lost its token, and restore the normal
+        poll interval once that works.
         """
-        if self._reauth_required:
-            self.update_interval = timedelta(minutes=30)
-            raise ConfigEntryAuthFailed("Two-factor authentication required")
         if self._client.session.is_authenticated:
             return
-        try:
-            await self._login_and_persist()
-        except TwoFactorRequiredError as err:
-            self._reauth_required = True
-            self.update_interval = timedelta(minutes=30)
-            _LOGGER.error(
-                "Ajax requires a 2FA code to log in again — triggering reauth so the "
-                "code can be entered."
-            )
-            raise ConfigEntryAuthFailed("Two-factor authentication required") from err
-        except AuthenticationError as err:
-            self.update_interval = timedelta(minutes=30)
-            _LOGGER.error("Authentication failed: %s — triggering reauth.", err)
-            raise ConfigEntryAuthFailed(str(err)) from err
+        await self._login_or_reauth()
         configured = max(MIN_POLL_INTERVAL, min(MAX_POLL_INTERVAL, self._poll_interval))
         self.update_interval = timedelta(seconds=configured)
+
+    async def _login_or_reauth(self) -> None:
+        """Log in, or raise `ConfigEntryAuthFailed` (HA's "Reconfigure" banner).
+
+        A refused login is not repeated on every refresh, whoever asks for it:
+        wrong credentials and 2FA wait for the user, since each attempt can
+        lock the account or replace the 2FA code being typed. Any other refusal
+        may clear by itself and is tried again after 30 min.
+        """
+        if self._reauth_required or time.monotonic() < self._login_retry_at:
+            raise ConfigEntryAuthFailed("Ajax refused the last login")
+        try:
+            await self._login_and_persist()
+        except (TwoFactorRequiredError, AuthenticationError) as err:
+            self._reauth_required = isinstance(
+                err, (TwoFactorRequiredError, InvalidCredentialsError)
+            )
+            self.update_interval = _REFUSED_LOGIN_RETRY
+            self._login_retry_at = time.monotonic() + _REFUSED_LOGIN_RETRY.total_seconds()
+            _LOGGER.error("Ajax refused the login (%s) — triggering reauth.", err)
+            raise ConfigEntryAuthFailed(str(err)) from err
+
+    async def _relogin_for_command(self, rejected_token: str | None) -> None:
+        """Replace the session Ajax just rejected a command for."""
+        async with self._login_lock:
+            session = self._client.session
+            if session.is_authenticated and session.session_token != rejected_token:
+                return  # another command already did
+            session.clear_session()
+            try:
+                await self._login_or_reauth()
+            except ConfigEntryAuthFailed:
+                if self.config_entry is not None:
+                    self.config_entry.async_start_reauth(self.hass)
+                raise
 
     def _prune_manual_refresh(self) -> None:
         """Drop manual-refresh rate-limit entries for hubs no longer on the
@@ -1482,21 +1517,7 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "Forcing a fresh login and retrying."
             )
             self._client.session.clear_session()
-            try:
-                await self._login_and_persist()
-            except TwoFactorRequiredError as tfa_err:
-                # Ajax wants a 2FA code, which only the config flow can
-                # collect. Without this branch the error falls through to
-                # the generic `UpdateFailed` handler and HA just keeps
-                # retrying setup — and every retry asks Ajax for a *new*
-                # 2FA code, invalidating the one the user is currently
-                # typing into the reconfigure form. `ConfigEntryAuthFailed`
-                # stops the polling and opens the reauth flow, which does
-                # know how to ask for the code.
-                self._reauth_required = True
-                raise ConfigEntryAuthFailed("Two-factor authentication required") from tfa_err
-            except AuthenticationError as auth_err:
-                raise ConfigEntryAuthFailed(str(auth_err)) from auth_err
+            await self._login_or_reauth()
             all_spaces = await self._spaces_api.list_spaces()
 
         now = asyncio.get_running_loop().time()

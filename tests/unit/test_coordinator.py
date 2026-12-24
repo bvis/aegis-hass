@@ -8,9 +8,15 @@ import logging
 import time
 from dataclasses import replace
 from datetime import timedelta
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import grpc
 import pytest
+from homeassistant.helpers.update_coordinator import UpdateFailed
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 from custom_components.aegis_ajax.api.hts.hub_state import HubNetworkState
 from custom_components.aegis_ajax.api.models import (
@@ -21,6 +27,7 @@ from custom_components.aegis_ajax.api.models import (
     Space,
     SpaceSnapshot,
 )
+from custom_components.aegis_ajax.api.session import AuthenticationError, InvalidCredentialsError
 from custom_components.aegis_ajax.const import (
     HUB_DEVICE_TEMP_REFRESH_INTERVAL,
     SIREN_ALARM_DURATION_KEY,
@@ -58,6 +65,22 @@ def _make_device(device_id: str = "d1", statuses: dict | None = None) -> Device:
         statuses=statuses if statuses is not None else {},
         battery=None,
     )
+
+
+def _rpc_error(code: grpc.StatusCode) -> grpc.aio.AioRpcError:
+    return grpc.aio.AioRpcError(code, grpc.aio.Metadata(), grpc.aio.Metadata())
+
+
+def _hub_info(sim: Any = None, firmware: Any = None, device_firmware: Any = ()) -> Any:  # noqa: ANN401
+    from custom_components.aegis_ajax.api.hub_object import HubObjectInfo
+
+    return HubObjectInfo(sim=sim, firmware=firmware, device_firmware=device_firmware)
+
+
+async def _refresh_hub_objects(coordinator: AjaxCobrandedCoordinator) -> None:  # noqa: F821
+    """Run the hourly hub read as if it were due."""
+    coordinator._sim_info_last_fetch = -10_000.0
+    await coordinator._maybe_refresh_sim_and_firmware(0.0)
 
 
 def _make_coordinator(
@@ -1030,6 +1053,57 @@ class TestAsyncUpdateData:
 
         with pytest.raises(ConfigEntryAuthFailed):
             await coordinator._async_update_data()
+
+    @pytest.mark.parametrize(
+        ("error", "logins_after_half_an_hour"),
+        [(InvalidCredentialsError("bad"), 1), (AuthenticationError("Account is locked"), 2)],
+    )
+    async def test_a_refused_login_is_not_repeated_on_every_refresh(
+        self, error: Exception, logins_after_half_an_hour: int
+    ) -> None:
+        """The safety timer keeps refreshing whatever `update_interval` says."""
+        from homeassistant.exceptions import ConfigEntryAuthFailed
+
+        coordinator = _make_coordinator()
+        coordinator._client.session.is_authenticated = False
+        coordinator._client.login = AsyncMock(side_effect=error)
+        with patch("custom_components.aegis_ajax.coordinator.time.monotonic") as monotonic:
+            for now in (1000.0, 1300.0, 2799.0):
+                monotonic.return_value = now
+                with pytest.raises(ConfigEntryAuthFailed):
+                    await coordinator._async_update_data()
+            coordinator._client.login.assert_awaited_once()
+
+            monotonic.return_value = 2800.0
+            with pytest.raises(ConfigEntryAuthFailed):
+                await coordinator._async_update_data()
+        assert coordinator._client.login.await_count == logins_after_half_an_hour
+
+    @pytest.mark.parametrize(
+        ("error", "unreachable"),
+        [
+            (_rpc_error(grpc.StatusCode.UNAVAILABLE), True),
+            (_rpc_error(grpc.StatusCode.DEADLINE_EXCEEDED), True),
+            (TimeoutError(), True),
+            (_rpc_error(grpc.StatusCode.INTERNAL), False),
+            (RuntimeError("refused"), False),
+        ],
+    )
+    async def test_a_connection_failure_is_reported_as_unreachable(
+        self, error: Exception, unreachable: bool
+    ) -> None:
+        class _Unreachable(UpdateFailed):
+            pass
+
+        coordinator = _make_coordinator()
+        coordinator._spaces_api = MagicMock()
+        coordinator._spaces_api.list_spaces = AsyncMock(side_effect=error)
+        with (
+            patch("custom_components.aegis_ajax.coordinator.UpdateFailedUnreachable", _Unreachable),
+            pytest.raises(UpdateFailed) as exc,
+        ):
+            await coordinator._async_update_data()
+        assert isinstance(exc.value, _Unreachable) is unreachable
 
     @pytest.mark.asyncio
     async def test_update_data_raises_auth_failed_when_token_rejected_and_relogin_invalid(
