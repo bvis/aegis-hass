@@ -496,6 +496,25 @@ class TestSirenSoundTestButton:
             await button.async_press()
         assert exc.value.translation_key == "command_permission_denied"
 
+    @pytest.mark.asyncio
+    async def test_a_press_that_failed_can_be_repeated_at_once(self) -> None:
+        from custom_components.aegis_ajax.api.devices import DeviceCommandError
+        from custom_components.aegis_ajax.button import AjaxSirenSoundTestButton
+
+        coordinator = MagicMock()
+        coordinator.devices = {"siren-1": _make_siren()}
+        coordinator.devices_api.start_sound_test = AsyncMock(  # type: ignore[attr-defined]
+            side_effect=[DeviceCommandError("sound_test: hub_offline", reason="hub_offline"), None]
+        )
+        button = AjaxSirenSoundTestButton(coordinator, "siren-1")  # type: ignore[arg-type]
+
+        with pytest.raises(HomeAssistantError) as exc:
+            await button.async_press()
+        assert exc.value.translation_key != "pressed_too_soon"
+        await button.async_press()
+
+        assert coordinator.devices_api.start_sound_test.await_count == 2  # type: ignore[attr-defined]
+
 
 class TestRestoreAfterAlarmButton:
     """#572: one hub command per press, repeat presses refused."""
@@ -520,6 +539,17 @@ class TestRestoreAfterAlarmButton:
         assert exc.value.translation_key == "pressed_too_soon"
         assert int(exc.value.translation_placeholders["seconds"]) > 0
         coordinator.async_restore_after_alarm.assert_awaited_once_with("hub-1")
+
+    @pytest.mark.asyncio
+    async def test_a_press_that_failed_can_be_repeated_at_once(self) -> None:
+        button, coordinator = self._make_button()
+        coordinator.async_restore_after_alarm.side_effect = [HomeAssistantError("no hub"), None]
+
+        with pytest.raises(HomeAssistantError, match="no hub"):
+            await button.async_press()
+        await button.async_press()
+
+        assert coordinator.async_restore_after_alarm.await_count == 2
 
     def test_follows_hts_availability(self) -> None:
         button, coordinator = self._make_button()
