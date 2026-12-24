@@ -1,5 +1,6 @@
 # Aegis for Ajax — Home Assistant Integration
 
+<!-- ha-marketplace:exclude-start -->
 [![Marketplace](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 [![GitHub Release](https://img.shields.io/github/release/bvis/aegis-hass.svg)](https://github.com/bvis/aegis-hass/releases)
 [![Tests](https://github.com/bvis/aegis-hass/actions/workflows/ci.yml/badge.svg)](https://github.com/bvis/aegis-hass/actions/workflows/ci.yml)
@@ -8,6 +9,7 @@
 [![License: MIT](https://img.shields.io/github/license/bvis/aegis-hass.svg)](LICENSE)
 [![Quality scale: Platinum (self-assessed)](https://img.shields.io/badge/quality%20scale-platinum%20(self--assessed)-8a9ba8)](custom_components/aegis_ajax/quality_scale.yaml)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
+<!-- ha-marketplace:exclude-end -->
 
 > **Disclaimer**: This is an **unofficial** third-party integration and is not affiliated with, endorsed by, or supported by Ajax Systems. Use at your own risk. This integration communicates with Ajax Systems servers using the same protocol as the official mobile app. Ajax Systems may change their API at any time, which could break this integration without notice.
 
@@ -79,6 +81,7 @@ Ajax Systems provides co-branded versions of their mobile app to security compan
 - At least one Ajax hub online
 - The **application label** of your co-branded Ajax app
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Marketplace (Recommended)
@@ -102,6 +105,8 @@ Before 2026.11, Home Assistant had no Marketplace and community integrations wer
 2. Copy `custom_components/aegis_ajax/` to your Home Assistant `config/custom_components/` directory
 3. Restart Home Assistant
 4. Go to **Settings > Devices & Services > Add Integration** and search for "Aegis for Ajax"
+
+<!-- ha-marketplace:exclude-end -->
 
 ### Removing the integration
 
@@ -700,7 +705,7 @@ Each event includes enriched data attributes:
 | Attribute | Description | Example |
 |-----------|-------------|---------|
 | `raw_tag` | Original protobuf event tag | `intrusion_alarm`, `door_opened` |
-| `transition` | Event transition state | `triggered`, `restored` |
+| `transition` | Event transition state | `triggered`, `recovered` (back to normal, sent with the same event type), `impulse` (one-off) |
 | `device_name` | Name of the device that triggered the event | `Front Door`, `Hallway Cam` |
 | `device_id` | Hex ID of the source device | `A1B2C3D4` |
 | `device_type` | Type enum of the event's source. For arm/disarm this names what performed the action: a person (`SPACE_MEMBER`), a keyfob (`SPACE_CONTROL`), a keypad (`KEYBOARD`) or a scenario | `DOOR_PROTECT`, `SPACE_MEMBER` |
