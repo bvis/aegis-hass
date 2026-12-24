@@ -2,9 +2,12 @@ name: Newest HA core
 
 # The CI workflow tests against the newest *stable* core, which is what users
 # run today. This one tests against the newest core, beta included, that Home
-# Assistant's test harness has a release for (a day behind PyPI at most),
-# installed under that core's own package_constraints.txt exactly as Home
-# Assistant would install us. A beta lands about a week before each stable and
+# Assistant's test harness has a release for, installed under that core's own
+# package_constraints.txt exactly as Home Assistant would install us. When the
+# harness lags, a second run puts the newest core on PyPI next to that older
+# harness, bridged by scripts/pytest_ahead_of_harness.py. A version asked for by
+# hand that the harness has no release for is tested that same way. A beta
+# lands about a week before each stable and
 # can move pins under us (2026.10 took protobuf from 6 to 7 and swapped
 # voluptuous for probatio), so the daily run turns that into a red build while
 # there is still time to react, instead of a user report on release day.
@@ -40,23 +43,37 @@ jobs:
             pip install --quiet --no-cache-dir --root-user-action=ignore packaging
             # The tests need the Home Assistant test harness, and each release of it
             # pins one core. Take the newest release (it follows every core, beta
-            # included, within about a day), or the one built for HA_VERSION.
+            # included, within about a day), or the one built for HA_VERSION. With
+            # none built for a HA_VERSION newer than them all, the newest one stands in
+            # for it below.
             read -r PHCC CORE <<<"$(python3 -c "
           import json, os, urllib.request
           from packaging.version import Version
           url = \"https://pypi.org/pypi/pytest-homeassistant-custom-component\"
           releases = json.load(urllib.request.urlopen(url + \"/json\"))[\"releases\"]
           wanted = os.environ.get(\"HA_VERSION\")
-          for v in sorted((v for v, f in releases.items() if f), key=Version, reverse=True)[:60]:
+          newest = None
+          usable = (v for v, f in releases.items() if f and not all(x[\"yanked\"] for x in f))
+          for v in sorted(usable, key=Version, reverse=True)[:60]:
               deps = json.load(urllib.request.urlopen(f\"{url}/{v}/json\"))[\"info\"][\"requires_dist\"]
               core = next(d.split(\"==\")[1] for d in deps if d.startswith(\"homeassistant==\"))
+              newest = newest or (v, core)
               if not wanted or core == wanted:
                   print(v, core)
                   break
+          else:
+              # Only a core newer than every harness release borrows the newest one.
+              if newest and Version(wanted) > Version(newest[1]):
+                  print(*newest)
           ")"
-            if [ -z "$PHCC" ]; then echo "No test harness release for homeassistant==$HA_VERSION"; exit 1; fi
+            if [ -z "$PHCC" ]; then echo "No test harness release for homeassistant==$HA_VERSION among the newest 60"; exit 1; fi
+            ASKED=$HA_VERSION
             HA_VERSION=$CORE
-            echo "Testing against homeassistant==$HA_VERSION (pytest-homeassistant-custom-component==$PHCC)"
+            if [ -n "$ASKED" ] && [ "$ASKED" != "$CORE" ]; then
+              echo "No test harness release for homeassistant==$ASKED: installing the one for $CORE, the suite runs on $ASKED below"
+            else
+              echo "Testing against homeassistant==$HA_VERSION (pytest-homeassistant-custom-component==$PHCC)"
+            fi
             python3 -c "import urllib.request; urllib.request.urlretrieve(\"https://raw.githubusercontent.com/home-assistant/core/$HA_VERSION/homeassistant/package_constraints.txt\", \"/tmp/constraints.txt\")"
             # Runtime requirements only: the dev extra pins grpcio-tools, whose
             # protobuf cap is a codegen concern and may conflict with the core pin.
@@ -65,5 +82,33 @@ jobs:
               $(python3 -c "import json; print(\" \".join(json.load(open(\"custom_components/aegis_ajax/manifest.json\"))[\"requirements\"]))")
             pip list 2>/dev/null | grep -iE "^(homeassistant|protobuf|grpcio|firebase-messaging) "
             python3 scripts/check_proto_imports.py
-            pytest tests/unit/ -q -p no:cacheprovider
+            # Skipped only when a version was asked for and the harness is for
+            # another one: the run below is then the one that counts.
+            if [ -z "$ASKED" ] || [ "$ASKED" = "$HA_VERSION" ]; then
+              pytest tests/unit/ -q -p no:cacheprovider
+            fi
+
+            # The harness can lag behind the core users already run, or have
+            # no release for the version asked for.
+            NEWEST=$ASKED
+            if [ -z "$NEWEST" ]; then
+              NEWEST=$(python3 -c "
+          import json, urllib.request
+          from packaging.version import Version
+          releases = json.load(urllib.request.urlopen(\"https://pypi.org/pypi/homeassistant/json\"))[\"releases\"]
+          print(max((v for v, f in releases.items() if f and not all(x[\"yanked\"] for x in f)), key=Version))
+          ")
+            fi
+            # Only reached with the suite already run on this very version.
+            [ "$NEWEST" = "$HA_VERSION" ] && exit 0
+            echo "Testing against homeassistant==$NEWEST, without a harness release of its own"
+            python3 -c "import urllib.request; urllib.request.urlretrieve(\"https://raw.githubusercontent.com/home-assistant/core/$NEWEST/homeassistant/package_constraints.txt\", \"/tmp/constraints.txt\")"
+            pip install --quiet --no-cache-dir --root-user-action=ignore -c /tmp/constraints.txt \
+              "homeassistant==$NEWEST" \
+              $(python3 -c "import json; print(\" \".join(json.load(open(\"custom_components/aegis_ajax/manifest.json\"))[\"requirements\"]))")
+            pip list 2>/dev/null | grep -iE "^(homeassistant|protobuf|grpcio|firebase-messaging) "
+            INSTALLED=$(python3 -c "from homeassistant.const import __version__; print(__version__)")
+            if [ "$INSTALLED" != "$NEWEST" ]; then echo "Expected homeassistant==$NEWEST, found $INSTALLED"; exit 1; fi
+            python3 scripts/check_proto_imports.py
+            python3 scripts/pytest_ahead_of_harness.py tests/unit/ -q -p no:cacheprovider
           '
