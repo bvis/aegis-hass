@@ -2,9 +2,10 @@ name: Newest HA core
 
 # The CI workflow tests against the newest *stable* core, which is what users
 # run today. This one tests against the newest core, beta included, that Home
-# Assistant's test harness has a release for (a day behind PyPI at most),
-# installed under that core's own package_constraints.txt exactly as Home
-# Assistant would install us. A beta lands about a week before each stable and
+# Assistant's test harness has a release for and, when the harness lags, then
+# against the newest core on PyPI too. Each is installed under that core's own
+# package_constraints.txt exactly as Home Assistant would install us. A beta
+# lands about a week before each stable and
 # can move pins under us (2026.10 took protobuf from 6 to 7 and swapped
 # voluptuous for probatio), so the daily run turns that into a red build while
 # there is still time to react, instead of a user report on release day.
@@ -55,6 +56,7 @@ jobs:
                   break
           ")"
             if [ -z "$PHCC" ]; then echo "No test harness release for homeassistant==$HA_VERSION"; exit 1; fi
+            ASKED=$HA_VERSION
             HA_VERSION=$CORE
             echo "Testing against homeassistant==$HA_VERSION (pytest-homeassistant-custom-component==$PHCC)"
             python3 -c "import urllib.request; urllib.request.urlretrieve(\"https://raw.githubusercontent.com/home-assistant/core/$HA_VERSION/homeassistant/package_constraints.txt\", \"/tmp/constraints.txt\")"
@@ -66,4 +68,21 @@ jobs:
             pip list 2>/dev/null | grep -iE "^(homeassistant|protobuf|grpcio|firebase-messaging) "
             python3 scripts/check_proto_imports.py
             pytest tests/unit/ -q -p no:cacheprovider
+
+            # The harness can lag behind the core users already run.
+            [ -n "$ASKED" ] && exit 0
+            NEWEST=$(python3 -c "
+          import json, urllib.request
+          from packaging.version import Version
+          releases = json.load(urllib.request.urlopen(\"https://pypi.org/pypi/homeassistant/json\"))[\"releases\"]
+          print(max((v for v, f in releases.items() if f and not all(x[\"yanked\"] for x in f)), key=Version))
+          ")
+            [ "$NEWEST" = "$HA_VERSION" ] && exit 0
+            echo "Testing against homeassistant==$NEWEST, ahead of the harness"
+            python3 -c "import urllib.request; urllib.request.urlretrieve(\"https://raw.githubusercontent.com/home-assistant/core/$NEWEST/homeassistant/package_constraints.txt\", \"/tmp/constraints.txt\")"
+            pip install --quiet --no-cache-dir --root-user-action=ignore -c /tmp/constraints.txt \
+              "homeassistant==$NEWEST" \
+              $(python3 -c "import json; print(\" \".join(json.load(open(\"custom_components/aegis_ajax/manifest.json\"))[\"requirements\"]))")
+            python3 scripts/check_proto_imports.py
+            python3 scripts/pytest_ahead_of_harness.py tests/unit/ -q -p no:cacheprovider
           '
