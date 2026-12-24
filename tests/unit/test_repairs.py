@@ -228,7 +228,6 @@ class TestFcmCredentialsRepairFlow:
     def _make_hass(entry: MagicMock | None) -> MagicMock:
         hass = MagicMock()
         hass.config_entries.async_get_entry.return_value = entry
-        hass.config_entries.async_reload = AsyncMock()
         return hass
 
     @pytest.mark.asyncio
@@ -260,6 +259,7 @@ class TestFcmCredentialsRepairFlow:
     async def test_init_with_input_writes_entry_and_reloads(self) -> None:
         entry = MagicMock()
         entry.data = {"email": "u@x", "fcm_project_id": "old"}
+        entry.update_listeners = []
         flow = FcmCredentialsRepairFlow("entry-abc")
         flow.hass = self._make_hass(entry)
         flow.hass.config_entries.async_update_entry = MagicMock()
@@ -283,7 +283,7 @@ class TestFcmCredentialsRepairFlow:
         flow.hass.config_entries.async_update_entry.assert_called_once_with(
             entry, data={"email": "u@x", **new_creds}
         )
-        flow.hass.config_entries.async_reload.assert_awaited_once_with("entry-abc")
+        flow.hass.config_entries.async_schedule_reload.assert_called_once_with("entry-abc")
         flow.async_create_entry.assert_called_once_with(data={})
 
     @pytest.mark.asyncio
@@ -302,6 +302,7 @@ class TestFcmCredentialsRepairFlow:
 
         entry = MagicMock()
         entry.data = {"email": "u@x", "fcm_project_id": "same"}
+        entry.update_listeners = []
         flow = FcmCredentialsRepairFlow("entry-abc")
         flow.hass = self._make_hass(entry)
         flow.hass.config_entries.async_update_entry = MagicMock()
@@ -312,12 +313,12 @@ class TestFcmCredentialsRepairFlow:
         async def _remove() -> None:
             order.append("remove")
 
-        async def _reload(_entry_id: str) -> None:
+        def _reload(_entry_id: str) -> None:
             order.append("reload")
 
         store = MagicMock()
         store.async_remove = AsyncMock(side_effect=_remove)
-        flow.hass.config_entries.async_reload = AsyncMock(side_effect=_reload)
+        flow.hass.config_entries.async_schedule_reload = MagicMock(side_effect=_reload)
 
         with patch("custom_components.aegis_ajax.repairs.Store", return_value=store) as store_cls:
             await flow.async_step_init({"fcm_project_id": "same"})
@@ -338,7 +339,7 @@ class TestFcmCredentialsRepairFlow:
         await flow.async_step_init({"fcm_project_id": "x"})
 
         flow.async_abort.assert_called_once_with(reason="entry_missing")
-        flow.hass.config_entries.async_reload.assert_not_awaited()
+        flow.hass.config_entries.async_schedule_reload.assert_not_called()
 
 
 class TestAsyncCreateFixFlow:

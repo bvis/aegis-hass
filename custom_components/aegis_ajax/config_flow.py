@@ -247,9 +247,7 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 elif not self._account_label:
                     errors["base"] = "account_label_required"
             if errors:
-                return self.async_show_form(
-                    step_id="user", data_schema=_user_schema(self.hass), errors=errors
-                )
+                return self._show_user_form(user_input, errors)
 
             self._email = user_input["email"]
             self._password_hash = AjaxSession.hash_password(user_input["password"])
@@ -298,8 +296,17 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
                 errors["base"] = _unexpected_error_key(e)
                 await self._async_close_client()
+        return self._show_user_form(user_input, errors)
+
+    def _show_user_form(
+        self, user_input: dict[str, Any] | None, errors: dict[str, str]
+    ) -> ConfigFlowResult:
+        """Show the login form, keeping what was typed except the password."""
+        typed = {k: v for k, v in (user_input or {}).items() if k != "password"}
         return self.async_show_form(
-            step_id="user", data_schema=_user_schema(self.hass), errors=errors
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(_user_schema(self.hass), typed),
+            errors=errors,
         )
 
     async def async_step_2fa(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -583,6 +590,7 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
             except Exception as err:
                 _LOGGER.exception("Unexpected error during reauth")
                 errors["base"] = _unexpected_error_key(err)
+            await self._async_close_client()
 
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -712,18 +720,10 @@ class AjaxCobrandedConfigFlow(ConfigFlow, domain=DOMAIN):
         unique_id: str | None = None,
         title: str | None = None,
     ) -> ConfigFlowResult:
-        """Save the entry and make sure it reloads exactly once.
+        """Save the entry and make sure it reloads exactly once."""
+        from custom_components.aegis_ajax import update_listener_reloads  # noqa: PLC0415
 
-        A loaded entry has the update listener, which reloads when credentials
-        change; reloading here as well would start the integration twice. The
-        listener ignores a change that is only a new session, and an entry that
-        failed to start has no listener at all, so those two are reloaded here.
-        """
-        from custom_components.aegis_ajax import reload_relevant_state  # noqa: PLC0415
-
-        listener_reloads = bool(entry.update_listeners) and reload_relevant_state(
-            data, entry.options
-        ) != reload_relevant_state(entry.data, entry.options)
+        listener_reloads = update_listener_reloads(entry, data, entry.options)
         if unique_id is None or title is None:
             # Reauth: same account, so the id and the title stay.
             result = self.async_update_and_abort(entry, data=data, reason="reauth_successful")
@@ -751,8 +751,21 @@ class AjaxCobrandedOptionsFlow(OptionsFlow):
         """Read FCM credential from data (preferred) or legacy options."""
         return str(self._entry.data.get(key, self._entry.options.get(key, "")))
 
+    def _pin_error(self, user_input: dict[str, Any]) -> str | None:
+        """Why the PIN settings would leave the alarm panel unusable, if they would."""
+        pin_code = user_input.get("pin_code")
+        if pin_code:
+            # The panel shows a numeric keypad.
+            return None if pin_code.isascii() and pin_code.isdigit() else "pin_not_numeric"
+        if user_input.get("use_pin_code") and not self._entry.options.get("pin_code_hash"):
+            return "pin_required"
+        return None
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
+        errors: dict[str, str] = {}
+        if user_input is not None and (pin_error := self._pin_error(user_input)):
+            errors["pin_code"] = pin_error
+        elif user_input is not None:
             if "poll_interval" in user_input:
                 user_input["poll_interval"] = max(
                     MIN_POLL_INTERVAL, min(MAX_POLL_INTERVAL, user_input["poll_interval"])
@@ -799,140 +812,141 @@ class AjaxCobrandedOptionsFlow(OptionsFlow):
                     else:
                         new_data.pop(k, None)
             if new_data != self._entry.data:
-                self.hass.config_entries.async_update_entry(
-                    self._entry,
-                    data=new_data,
+                from custom_components.aegis_ajax import (  # noqa: PLC0415
+                    update_listener_reloads,
                 )
-                # Explicitly reload — mirror the repair-flow pattern (#148).
-                # The entry update listener would normally pick
-                # this up after `async_finish_flow` writes `options`, but
-                # when only `data` changes (FCM creds, password) and
-                # `options` round-trip identical to the prior values, the
-                # framework's second `async_update_entry(options=...)`
-                # short-circuits without firing a listener — leaving the
-                # FCM client running with the old credentials until the
-                # user manually reloads. `async_reload` is serialised on
-                # `entry.setup_lock`, so racing with the listener is safe.
-                await self.hass.config_entries.async_reload(self._entry.entry_id)
+
+                # Data and options in one update, so the listener reloads once:
+                # the options written when the flow ends are then no change.
+                listener_reloads = update_listener_reloads(self._entry, new_data, user_input)
+                self.hass.config_entries.async_update_entry(
+                    self._entry, data=new_data, options=user_input
+                )
+                if not listener_reloads:
+                    self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
             return self.async_create_entry(title="", data=user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        "poll_interval",
-                        default=self._entry.options.get("poll_interval", DEFAULT_POLL_INTERVAL),
-                    ): vol.All(int, vol.Range(min=MIN_POLL_INTERVAL, max=MAX_POLL_INTERVAL)),
-                    vol.Optional(
-                        CONF_FORCE_ARM,
-                        default=self._entry.options.get(CONF_FORCE_ARM, False),
-                    ): bool,
-                    vol.Optional(
-                        CONF_EXPOSE_ARM_HOME,
-                        default=self._entry.options.get(
-                            CONF_EXPOSE_ARM_HOME, DEFAULT_EXPOSE_ARM_HOME
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Optional(
+                            "poll_interval",
+                            default=self._entry.options.get("poll_interval", DEFAULT_POLL_INTERVAL),
+                        ): vol.All(int, vol.Range(min=MIN_POLL_INTERVAL, max=MAX_POLL_INTERVAL)),
+                        vol.Optional(
+                            CONF_FORCE_ARM,
+                            default=self._entry.options.get(CONF_FORCE_ARM, False),
+                        ): bool,
+                        vol.Optional(
+                            CONF_EXPOSE_ARM_HOME,
+                            default=self._entry.options.get(
+                                CONF_EXPOSE_ARM_HOME, DEFAULT_EXPOSE_ARM_HOME
+                            ),
+                        ): bool,
+                        vol.Optional(
+                            CONF_DELAY_PANEL_STATES,
+                            default=self._entry.options.get(
+                                CONF_DELAY_PANEL_STATES, DEFAULT_DELAY_PANEL_STATES
+                            ),
+                        ): bool,
+                        vol.Optional(
+                            CONF_CLOUD_VIDEO,
+                            default=self._entry.options.get(CONF_CLOUD_VIDEO, DEFAULT_CLOUD_VIDEO),
+                        ): bool,
+                        vol.Optional(
+                            "use_pin_code",
+                            default=self._entry.options.get("use_pin_code", False),
+                        ): bool,
+                        vol.Optional("pin_code"): TextSelector(
+                            TextSelectorConfig(type=TextSelectorType.PASSWORD)
                         ),
-                    ): bool,
-                    vol.Optional(
-                        CONF_DELAY_PANEL_STATES,
-                        default=self._entry.options.get(
-                            CONF_DELAY_PANEL_STATES, DEFAULT_DELAY_PANEL_STATES
+                        vol.Optional(
+                            CONF_ARM_REQUIRES_PIN,
+                            default=self._entry.options.get(
+                                CONF_ARM_REQUIRES_PIN, DEFAULT_ARM_REQUIRES_PIN
+                            ),
+                        ): bool,
+                        vol.Optional(
+                            "fcm_project_id",
+                            description={"suggested_value": self._get_fcm("fcm_project_id")},
+                        ): str,
+                        vol.Optional(
+                            "fcm_app_id",
+                            description={"suggested_value": self._get_fcm("fcm_app_id")},
+                        ): str,
+                        vol.Optional(
+                            "fcm_api_key",
+                            description={"suggested_value": self._get_fcm("fcm_api_key")},
+                        ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                        vol.Optional(
+                            "fcm_sender_id",
+                            description={"suggested_value": self._get_fcm("fcm_sender_id")},
+                        ): str,
+                        vol.Optional("clear_fcm_credentials", default=False): bool,
+                        vol.Optional(
+                            CONF_DISABLE_PUSH_WARNING,
+                            default=self._entry.options.get(
+                                CONF_DISABLE_PUSH_WARNING, DEFAULT_DISABLE_PUSH_WARNING
+                            ),
+                        ): bool,
+                        vol.Optional(
+                            CONF_PHOTO_RETENTION_DAYS,
+                            default=self._entry.options.get(
+                                CONF_PHOTO_RETENTION_DAYS, DEFAULT_PHOTO_RETENTION_DAYS
+                            ),
+                        ): vol.All(vol.Coerce(int), vol.Range(min=1, max=365)),
+                        vol.Optional(
+                            CONF_PHOTO_MAX_PER_DEVICE,
+                            default=self._entry.options.get(
+                                CONF_PHOTO_MAX_PER_DEVICE, DEFAULT_PHOTO_MAX_PER_DEVICE
+                            ),
+                        ): vol.All(vol.Coerce(int), vol.Range(min=0, max=10000)),
+                        vol.Optional(
+                            CONF_AUTO_CREATE_LABELS,
+                            default=self._entry.options.get(
+                                CONF_AUTO_CREATE_LABELS, DEFAULT_AUTO_CREATE_LABELS
+                            ),
+                        ): bool,
+                        vol.Optional(
+                            CONF_BYPASS_SWITCHES,
+                            default=self._entry.options.get(
+                                CONF_BYPASS_SWITCHES, DEFAULT_BYPASS_SWITCHES
+                            ),
+                        ): SelectSelector(
+                            SelectSelectorConfig(
+                                options=[
+                                    BYPASS_SWITCHES_AUTO,
+                                    BYPASS_SWITCHES_ALWAYS,
+                                    BYPASS_SWITCHES_NEVER,
+                                ],
+                                mode=SelectSelectorMode.DROPDOWN,
+                                translation_key="bypass_switches",
+                            )
                         ),
-                    ): bool,
-                    vol.Optional(
-                        CONF_CLOUD_VIDEO,
-                        default=self._entry.options.get(CONF_CLOUD_VIDEO, DEFAULT_CLOUD_VIDEO),
-                    ): bool,
-                    vol.Optional(
-                        "use_pin_code",
-                        default=self._entry.options.get("use_pin_code", False),
-                    ): bool,
-                    vol.Optional("pin_code"): TextSelector(
-                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
-                    ),
-                    vol.Optional(
-                        CONF_ARM_REQUIRES_PIN,
-                        default=self._entry.options.get(
-                            CONF_ARM_REQUIRES_PIN, DEFAULT_ARM_REQUIRES_PIN
-                        ),
-                    ): bool,
-                    vol.Optional(
-                        "fcm_project_id",
-                        description={"suggested_value": self._get_fcm("fcm_project_id")},
-                    ): str,
-                    vol.Optional(
-                        "fcm_app_id",
-                        description={"suggested_value": self._get_fcm("fcm_app_id")},
-                    ): str,
-                    vol.Optional(
-                        "fcm_api_key",
-                        description={"suggested_value": self._get_fcm("fcm_api_key")},
-                    ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-                    vol.Optional(
-                        "fcm_sender_id",
-                        description={"suggested_value": self._get_fcm("fcm_sender_id")},
-                    ): str,
-                    vol.Optional("clear_fcm_credentials", default=False): bool,
-                    vol.Optional(
-                        CONF_DISABLE_PUSH_WARNING,
-                        default=self._entry.options.get(
-                            CONF_DISABLE_PUSH_WARNING, DEFAULT_DISABLE_PUSH_WARNING
-                        ),
-                    ): bool,
-                    vol.Optional(
-                        CONF_PHOTO_RETENTION_DAYS,
-                        default=self._entry.options.get(
-                            CONF_PHOTO_RETENTION_DAYS, DEFAULT_PHOTO_RETENTION_DAYS
-                        ),
-                    ): vol.All(vol.Coerce(int), vol.Range(min=1, max=365)),
-                    vol.Optional(
-                        CONF_PHOTO_MAX_PER_DEVICE,
-                        default=self._entry.options.get(
-                            CONF_PHOTO_MAX_PER_DEVICE, DEFAULT_PHOTO_MAX_PER_DEVICE
-                        ),
-                    ): vol.All(vol.Coerce(int), vol.Range(min=0, max=10000)),
-                    vol.Optional(
-                        CONF_AUTO_CREATE_LABELS,
-                        default=self._entry.options.get(
-                            CONF_AUTO_CREATE_LABELS, DEFAULT_AUTO_CREATE_LABELS
-                        ),
-                    ): bool,
-                    vol.Optional(
-                        CONF_BYPASS_SWITCHES,
-                        default=self._entry.options.get(
-                            CONF_BYPASS_SWITCHES, DEFAULT_BYPASS_SWITCHES
-                        ),
-                    ): SelectSelector(
-                        SelectSelectorConfig(
-                            options=[
-                                BYPASS_SWITCHES_AUTO,
-                                BYPASS_SWITCHES_ALWAYS,
-                                BYPASS_SWITCHES_NEVER,
-                            ],
-                            mode=SelectSelectorMode.DROPDOWN,
-                            translation_key="bypass_switches",
-                        )
-                    ),
-                    vol.Optional(
-                        CONF_PERSISTENT_NOTIFICATIONS,
-                        default=self._entry.options.get(
-                            CONF_PERSISTENT_NOTIFICATIONS, DEFAULT_PERSISTENT_NOTIFICATIONS
-                        ),
-                    ): bool,
-                    vol.Optional(
-                        CONF_PERSISTENT_NOTIFICATION_EVENTS,
-                        default=self._entry.options.get(
+                        vol.Optional(
+                            CONF_PERSISTENT_NOTIFICATIONS,
+                            default=self._entry.options.get(
+                                CONF_PERSISTENT_NOTIFICATIONS, DEFAULT_PERSISTENT_NOTIFICATIONS
+                            ),
+                        ): bool,
+                        vol.Optional(
                             CONF_PERSISTENT_NOTIFICATION_EVENTS,
-                            DEFAULT_PERSISTENT_NOTIFICATION_EVENTS,
+                            default=self._entry.options.get(
+                                CONF_PERSISTENT_NOTIFICATION_EVENTS,
+                                DEFAULT_PERSISTENT_NOTIFICATION_EVENTS,
+                            ),
+                        ): SelectSelector(
+                            SelectSelectorConfig(
+                                options=ALL_EVENT_TYPES,
+                                multiple=True,
+                                mode=SelectSelectorMode.DROPDOWN,
+                                translation_key="persistent_notification_events",
+                            )
                         ),
-                    ): SelectSelector(
-                        SelectSelectorConfig(
-                            options=ALL_EVENT_TYPES,
-                            multiple=True,
-                            mode=SelectSelectorMode.DROPDOWN,
-                            translation_key="persistent_notification_events",
-                        )
-                    ),
-                }
+                    }
+                ),
+                {k: v for k, v in (user_input or {}).items() if k != "pin_code"},
             ),
+            errors=errors,
         )
