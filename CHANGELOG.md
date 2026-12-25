@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **EN54 FireProtect (Heat/Smoke) Jeweller (#742).** It showed up as an "Unknown" device with no alarm sensors. It now has its name and the smoke and heat sensors the other FireProtect detectors get. Thanks @JPromi for the diagnostics.
+- **Internal temperature for the StreetSiren S (#754).** The same value the Ajax app shows, as on the other sirens.
 - **The diagnostics say which device an "Unknown" one is (#742).** For a device type or a reading the integration does not know yet, the diagnostics file now carries its number, which is what is needed to add it.
 
 ### Fixed

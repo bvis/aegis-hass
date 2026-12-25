@@ -865,6 +865,8 @@ _INFERRED_HTS_TEMPERATURE_FAMILIES: frozenset[str] = frozenset(
         "street_siren_s_double_deck",
         "street_siren_double_deck_fibra",
         "street_siren_plus_g3",
+        # #754: the app shows a temperature for it; no captured byte yet.
+        "street_siren_s",
         "home_siren_g3",
         "home_siren_s",
         "home_siren_fibra",
