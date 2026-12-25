@@ -907,6 +907,9 @@ class HtsClient:
         if not self._connected:
             raise HtsConnectionError("HTS is not connected")
         async with self._hub_command_lock:
+            # A command that waited for the lock may get it after close().
+            if not self._connected:
+                raise HtsConnectionError("HTS is not connected")
             future: asyncio.Future[int] = asyncio.get_running_loop().create_future()
             self._pending_hub_command = (None, future)
             try:
@@ -922,6 +925,10 @@ class HtsClient:
                 self._pending_hub_command = None
                 if not future.done():
                     future.cancel()
+                elif not future.cancelled():
+                    # close() failed it while the send itself was failing: read
+                    # the error so asyncio does not log it as never retrieved.
+                    future.exception()
 
     def _handle_answer(self, msg: HtsMessage) -> None:
         """Hand a hub command's answer to the waiting request."""
