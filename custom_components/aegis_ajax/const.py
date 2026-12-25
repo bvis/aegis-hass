@@ -196,6 +196,7 @@ HUB_DEVICE_TEMP_REFRESH_INTERVAL = 900  # seconds (15 min)
 HUB_DEVICE_TEMPERATURE_DEVICE_TYPES = frozenset(
     {
         "street_siren",
+        "street_siren_s",
         "street_siren_plus_g3",
         "street_siren_double_deck",
         "street_siren_s_double_deck",

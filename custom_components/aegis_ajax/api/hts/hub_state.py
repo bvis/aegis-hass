@@ -389,6 +389,7 @@ HTS_TEMPERATURE_DEVICE_TYPES: frozenset[str] = frozenset(
         # HomeSiren and the outdoor StreetSiren, so sirens are sourced from 0x02
         # and excluded from the gRPC fetch.
         "street_siren",
+        "street_siren_s",
         "street_siren_plus_g3",
         "street_siren_double_deck",
         "street_siren_s_double_deck",
