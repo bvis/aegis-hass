@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import hashlib
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -56,6 +57,46 @@ async def test_a_command_waiting_when_the_connection_closes_fails_at_once() -> N
 
     with pytest.raises(HtsConnectionError, match="connection closed"):
         await asyncio.wait_for(task, timeout=1)
+
+
+async def test_a_command_queued_behind_another_is_not_sent_after_close() -> None:
+    client = _make_client()
+    client._connected = True
+    client._send_message = AsyncMock(return_value=1)  # type: ignore[method-assign]
+    first = asyncio.create_task(client.restore_after_alarm("0001A2B3"))
+    queued = asyncio.create_task(client.restore_after_alarm("0001A2B3"))
+    await asyncio.sleep(0)
+
+    await client.close()
+
+    with pytest.raises(HtsConnectionError, match="connection closed"):
+        await asyncio.wait_for(first, timeout=1)
+    with pytest.raises(HtsConnectionError, match="not connected"):
+        await asyncio.wait_for(queued, timeout=1)
+    client._send_message.assert_awaited_once()
+
+
+async def test_a_send_that_fails_while_closing_leaves_no_unread_error() -> None:
+    client = _make_client()
+    client._connected = True
+
+    async def closing_send(*_args: object, **_kwargs: object) -> int:
+        await client.close()
+        raise HtsConnectionError("HTS is not connected")
+
+    client._send_message = closing_send  # type: ignore[method-assign]
+    unread: list[dict[str, object]] = []
+    loop = asyncio.get_running_loop()
+    loop.set_exception_handler(lambda _loop, context: unread.append(context))
+    try:
+        with pytest.raises(HtsConnectionError, match="not connected"):
+            await client.restore_after_alarm("0001A2B3")
+        gc.collect()
+        await asyncio.sleep(0)
+    finally:
+        loop.set_exception_handler(None)
+
+    assert unread == []
 
 
 class TestClientSessions:
