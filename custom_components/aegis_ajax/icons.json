@@ -31,6 +31,7 @@
             "drilling": { "default": "mdi:tools", "state": { "on": "mdi:tools", "off": "mdi:shield-check" } },
             "anti_mask": { "default": "mdi:eye-off", "state": { "on": "mdi:eye-off", "off": "mdi:eye" } },
             "malfunction": { "default": "mdi:alert-circle", "state": { "on": "mdi:alert-circle", "off": "mdi:check-circle" } },
+            "fire_alarm": { "default": "mdi:fire", "state": { "on": "mdi:fire-alert", "off": "mdi:fire-off" } },
             "interference": { "default": "mdi:access-point-off", "state": { "on": "mdi:access-point-off", "off": "mdi:access-point" } },
             "relay_stuck": { "default": "mdi:electric-switch", "state": { "on": "mdi:alert", "off": "mdi:electric-switch" } },
             "always_active": { "default": "mdi:shield-lock", "state": { "on": "mdi:shield-lock", "off": "mdi:shield-off" } },

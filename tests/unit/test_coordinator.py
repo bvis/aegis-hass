@@ -2061,6 +2061,24 @@ class TestStreamHandlers:
 
         assert coordinator.devices["d1"].statuses.get("high_temperature") is True
 
+    def test_a_live_fire_alarm_stays_until_the_detector_drops_it(self) -> None:
+        """#742: a device read during the alarm keeps it, one after it clears it."""
+        coordinator = self._make_coordinator_with_stream()
+        coordinator.devices["d1"] = _make_device("d1")
+
+        def in_alarm() -> object:
+            return coordinator.devices["d1"].statuses.get("fire_alarm_fp")
+
+        coordinator._handle_status_update("d1", "fire_alarm_fp", {"op": 1})
+        assert in_alarm() is True
+        coordinator._handle_devices_snapshot([_make_device("d1", statuses={"fire_alarm_fp": True})])
+        assert in_alarm() is True
+        coordinator._handle_devices_snapshot([_make_device("d1")])
+        assert in_alarm() is None
+        coordinator._handle_status_update("d1", "fire_alarm_fp", {"op": 1})
+        coordinator._handle_status_update("d1", "fire_alarm_fp", {"op": 3})
+        assert in_alarm() is None
+
     def test_handle_status_update_lid_opened_folds_into_tamper(self) -> None:
         # #339: granular case-tampering deltas must drive the shared `tamper`
         # key the per-device tamper sensor binds to.

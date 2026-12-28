@@ -524,6 +524,9 @@
             "tilt": {
                 "name": "Przechylenie"
             },
+            "fire_alarm": {
+                "name": "Alarm pożarowy"
+            },
             "steam": {
                 "name": "Para"
             },

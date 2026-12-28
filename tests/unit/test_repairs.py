@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.aegis_ajax.const import DOMAIN
 from custom_components.aegis_ajax.repairs import (
@@ -31,6 +34,10 @@ from custom_components.aegis_ajax.repairs import (
     async_register_hts_chronic_failure,
     async_register_hub_offline,
 )
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+    from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 
 class TestHubOfflineRepair:
@@ -254,6 +261,51 @@ class TestFcmCredentialsRepairFlow:
         suggested = flow.add_suggested_values_to_schema.call_args[0][1]
         assert suggested["fcm_project_id"] == "old-proj"
         assert suggested["fcm_api_key"] == "old-key"
+
+    async def test_opened_from_repairs_it_shows_the_form_and_then_saves(
+        self,
+        hass: HomeAssistant,
+        hass_client: ClientSessionGenerator,
+        enable_custom_integrations: None,
+    ) -> None:
+        """Through the address the Repairs page calls (#742). Home Assistant
+        gives the first step the issue id as input: that used to count as a
+        submit, so the form never showed and the id ended up in the entry."""
+        entry = MockConfigEntry(
+            domain=DOMAIN, data={"email": "u@x", "issue_id": "left by an old version"}
+        )
+        entry.add_to_hass(hass)
+        hass.config.components.add(DOMAIN)
+        assert await async_setup_component(hass, "repairs", {})
+        await hass.async_block_till_done()
+        async_register_fcm_not_configured(hass, entry_id=entry.entry_id)
+        client = await hass_client()
+        creds = {
+            "fcm_project_id": "proj",
+            "fcm_app_id": "app",
+            "fcm_api_key": "key",
+            "fcm_sender_id": "sender",
+        }
+
+        with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+            response = await client.post(
+                "/api/repairs/issues/fix",
+                json={
+                    "handler": DOMAIN,
+                    "issue_id": f"{ISSUE_FCM_NOT_CONFIGURED}:{entry.entry_id}",
+                },
+            )
+            opened = await response.json()
+
+            assert opened["type"] == "form"
+            reload.assert_not_called()
+
+            response = await client.post(f"/api/repairs/issues/fix/{opened['flow_id']}", json=creds)
+            done = await response.json()
+
+        assert done["type"] == "create_entry"
+        assert dict(entry.data) == {"email": "u@x", **creds}
+        reload.assert_called_once_with(entry.entry_id)
 
     @pytest.mark.asyncio
     async def test_init_with_input_writes_entry_and_reloads(self) -> None:

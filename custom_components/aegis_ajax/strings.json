@@ -664,6 +664,9 @@
             "tilt": {
                 "name": "Tilt"
             },
+            "fire_alarm": {
+                "name": "Fire alarm"
+            },
             "steam": {
                 "name": "Steam"
             }

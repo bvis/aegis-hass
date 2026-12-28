@@ -497,7 +497,9 @@ class FcmCredentialsRepairFlow(RepairsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult[Any, Any]:
-        if user_input is not None:
+        # Home Assistant opens every repair with `{"issue_id": ...}` as the input
+        # of this first step. That is not the user submitting the form.
+        if user_input is not None and "issue_id" not in user_input:
             entry = self.hass.config_entries.async_get_entry(self._entry_id)
             if entry is None:
                 # The entry vanished between the repair being raised and
@@ -513,6 +515,8 @@ class FcmCredentialsRepairFlow(RepairsFlow):
             from custom_components.aegis_ajax import update_listener_reloads  # noqa: PLC0415
 
             data = {**entry.data, **{k: v.strip() for k, v in user_input.items()}}
+            # Left behind by versions that took the opening call for a submit.
+            data.pop("issue_id", None)
             listener_reloads = update_listener_reloads(entry, data, entry.options)
             self.hass.config_entries.async_update_entry(entry, data=data)
             if not listener_reloads:
