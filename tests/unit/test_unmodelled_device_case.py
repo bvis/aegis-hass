@@ -186,6 +186,17 @@ class TestFamilyOrReadingNewerThanOurDefinitions:
         assert device.device_type == "en54_hs"
         assert "object_type_fields" not in device.statuses
 
+    @pytest.mark.parametrize(("reading", "in_alarm"), [(20, True), (None, None)])
+    def test_an_en54_fire_alarm_is_read_from_a_full_device_read(
+        self, reading: int | None, in_alarm: bool | None
+    ) -> None:
+        # #742: 20 is `fire_alarm_fp`. A restart or a new read during an alarm
+        # must show it, and a read without it must clear it.
+        device = DevicesApi.parse_device(self._light_device(family=256, reading=reading))
+
+        assert device is not None
+        assert device.statuses.get("fire_alarm_fp") is in_alarm
+
     def test_an_unknown_reading_keeps_its_number(self) -> None:
         device = DevicesApi.parse_device(self._light_device(reading=self.NEW))
 
