@@ -10,11 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **No rush:** the hub's monitoring-station sensor now follows the hub in real time, the EN54 FireProtect (Heat/Smoke) detector is recognised, and the empty Aegis labels get their entities. Every blueprint except Connectivity Loss Escalation changed: re-import the ones you use after updating. Install it whenever it suits you.
 
 ### Added
-- **EN54 FireProtect (Heat/Smoke) Jeweller (#742).** It showed up as an "Unknown" device with no alarm sensors. It now has its name and the smoke and heat sensors the other FireProtect detectors get. Thanks @JPromi for the diagnostics.
+- **EN54 FireProtect (Heat/Smoke) Jeweller (#742).** It showed up as an "Unknown" device with no alarm sensors. It now has its name and a Fire alarm sensor, and so do the other EN54 smoke and heat detectors. Ajax reports the alarm without saying whether it was smoke or heat, so there is one sensor for both. Thanks @JPromi for the diagnostics and the test alarm.
 - **Internal temperature for the StreetSiren S (#754).** The same value the Ajax app shows, as on the other sirens.
 - **The diagnostics say which device an "Unknown" one is (#742).** For a device type or a reading the integration does not know yet, the diagnostics file now carries its number, which is what is needed to add it.
 
 ### Fixed
+- **The repairs about push credentials never showed their form (#742).** Opening one closed it at once and it came back after the reload. It now asks for the four values. Thanks @JPromi for the report.
 - **With two or more spaces in one entry, a dropped connection could stop the live updates of the other spaces.** They stayed behind until the integration was reloaded, and Home Assistant read every device again on each refresh meanwhile. They now reconnect by themselves.
 - **With two or more hubs in one entry, the spaces were read again every minute.** It happened whenever one hub was armed and another was not. They are now only read again when something changes.
 - **One refused answer from Ajax no longer empties the integration.** Alarm panels and devices keep what they had until the next refresh instead of going away or losing their groups and night mode. A pending firmware update no longer turns into "up to date" because one read failed.

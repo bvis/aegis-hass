@@ -524,6 +524,9 @@
             "tilt": {
                 "name": "Eğilme"
             },
+            "fire_alarm": {
+                "name": "Yangın alarmı"
+            },
             "steam": {
                 "name": "Buhar"
             },

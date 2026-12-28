@@ -524,6 +524,9 @@
             "tilt": {
                 "name": "Inclinazione"
             },
+            "fire_alarm": {
+                "name": "Allarme incendio"
+            },
             "steam": {
                 "name": "Vapore"
             },

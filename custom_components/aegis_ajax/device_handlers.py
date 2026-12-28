@@ -289,10 +289,22 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
         ("fire_protect_two_hc_ac",),
         ("co_detected", "high_temperature", "tamper"),
     ),
-    # EN54 FireProtect (Heat/Smoke) Jeweller (#742)
+    # EN54 fire detectors (#742). In alarm they report one `fire_alarm_fp` flag
+    # without the cause: a heat alarm never raised `high_temperature_detected`,
+    # so a smoke or heat sensor here would read "clear" during a fire.
     StaticDeviceHandler(
-        ("en54_hs",),
-        ("smoke_detected", "high_temperature", "tamper"),
+        (
+            "en54_h",
+            "en54_h_a",
+            "en54_h_v",
+            "en54_h_va",
+            "en54_hs",
+            "en54_hs_va",
+            "en54_s",
+            "en54_s_a",
+            "en54_s_v",
+        ),
+        ("fire_alarm_fp", "tamper"),
     ),
     # LeakProtect
     StaticDeviceHandler(

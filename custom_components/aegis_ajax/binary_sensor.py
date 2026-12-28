@@ -47,6 +47,8 @@ BINARY_SENSOR_TYPES: dict[str, BinarySensorTypeInfo] = {
     "door_opened": BinarySensorTypeInfo(BinarySensorDeviceClass.DOOR),
     "motion_detected": BinarySensorTypeInfo(BinarySensorDeviceClass.MOTION),
     "smoke_detected": BinarySensorTypeInfo(BinarySensorDeviceClass.SMOKE),
+    # #742: EN54 detectors report a fire alarm without saying smoke or heat.
+    "fire_alarm_fp": BinarySensorTypeInfo(BinarySensorDeviceClass.SAFETY, "fire_alarm"),
     "leak_detected": BinarySensorTypeInfo(BinarySensorDeviceClass.MOISTURE),
     "tamper": BinarySensorTypeInfo(BinarySensorDeviceClass.TAMPER, "tamper"),
     "co_detected": BinarySensorTypeInfo(BinarySensorDeviceClass.CO),

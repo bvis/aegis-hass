@@ -524,6 +524,9 @@
             "tilt": {
                 "name": "Náklon"
             },
+            "fire_alarm": {
+                "name": "Požární poplach"
+            },
             "steam": {
                 "name": "Pára"
             },

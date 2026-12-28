@@ -524,6 +524,9 @@
             "tilt": {
                 "name": "Kanteling"
             },
+            "fire_alarm": {
+                "name": "Brandalarm"
+            },
             "steam": {
                 "name": "Stoom"
             },

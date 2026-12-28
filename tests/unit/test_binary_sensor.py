@@ -539,9 +539,10 @@ class TestDeviceTypeSensors:
     def test_fire_protect_plus_has_co(self) -> None:
         assert "co_detected" in _DEVICE_TYPE_SENSORS["fire_protect_plus"]
 
-    def test_en54_heat_smoke_detector_has_smoke_and_heat(self) -> None:
-        # #742: the same two alarms every other heat + smoke FireProtect gets.
-        assert _DEVICE_TYPE_SENSORS["en54_hs"] == ["smoke_detected", "high_temperature", "tamper"]
+    @pytest.mark.parametrize("device_type", ["en54_h", "en54_hs", "en54_s", "en54_s_a"])
+    def test_en54_detectors_have_one_fire_alarm(self, device_type: str) -> None:
+        # #742: the alarm arrives as `fire_alarm_fp`, never as smoke or heat.
+        assert _DEVICE_TYPE_SENSORS[device_type] == ["fire_alarm_fp", "tamper"]
 
     def test_leak_protect_has_leak(self) -> None:
         # #211: key must be `leak_protect` — the device_type `parse_device`
