@@ -3153,6 +3153,32 @@
       "enabled_by_default": false
     }
   ],
+  "switch_base_mcp_fire": [
+    {
+      "unique_id": "aegis_ajax_test_device_fire_alarm_fp",
+      "device_class": "safety",
+      "entity_category": null,
+      "enabled_by_default": true
+    },
+    {
+      "unique_id": "aegis_ajax_test_device_tamper",
+      "device_class": "tamper",
+      "entity_category": null,
+      "enabled_by_default": true
+    },
+    {
+      "unique_id": "aegis_ajax_test_device_connectivity",
+      "device_class": "connectivity",
+      "entity_category": "diagnostic",
+      "enabled_by_default": false
+    },
+    {
+      "unique_id": "aegis_ajax_test_device_problem",
+      "device_class": "problem",
+      "entity_category": "diagnostic",
+      "enabled_by_default": false
+    }
+  ],
   "leak_protect": [
     {
       "unique_id": "aegis_ajax_test_device_leak_detected",

@@ -43,6 +43,11 @@ class BinarySensorTypeInfo:
     enabled_default: bool = True
 
 
+# #760: a manual call point may report the press as its own status instead of
+# the detectors' `fire_alarm_fp`. Kept apart in `statuses`, so the diagnostics
+# show which one arrived.
+_FIRE_ALARM_SOURCES = ("fire_alarm_fp", "switch_alarm_pressed")
+
 BINARY_SENSOR_TYPES: dict[str, BinarySensorTypeInfo] = {
     "door_opened": BinarySensorTypeInfo(BinarySensorDeviceClass.DOOR),
     "motion_detected": BinarySensorTypeInfo(BinarySensorDeviceClass.MOTION),
@@ -292,6 +297,8 @@ class AjaxBinarySensor(CoordinatorEntity[AjaxCobrandedCoordinator], BinarySensor
             return any(
                 bool(device.statuses.get(source, False)) for source in _WIRE_INPUT_ALERT_SOURCES
             )
+        if self._status_key == "fire_alarm_fp":
+            return any(device.statuses.get(source) for source in _FIRE_ALARM_SOURCES)
         return bool(device.statuses.get(self._status_key, False))
 
     @property

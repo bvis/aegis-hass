@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0] - unreleased
+
+**No rush:** the red ManualCallPoint gets a Fire alarm sensor, and the EN54 fire devices show their product names. Install it whenever it suits you.
+
+### Added
+- **ManualCallPoint (Red) Jeweller (#760).** It gets a Fire alarm sensor that turns on when the call point is pressed, and a tamper sensor. Not confirmed on a real one yet. Thanks @JPromi for the diagnostics.
+
+### Changed
+- **Product names as in the Ajax app (#761).** The EN54 FireProtect detectors and sounders, the EN54 Fire Hub and Fire ReX, LeaksProtect and the ManualCallPoint show their real name as the device model instead of names like "En54 S A". Your device and entity names don't change. Thanks @JPromi for the list.
+
 ## [1.36.2] - 2026-12-28
 
 **No rush:** the hub's monitoring-station sensor now follows the hub in real time, the EN54 FireProtect (Heat/Smoke) detector is recognised, and the empty Aegis labels get their entities. Every blueprint except Connectivity Loss Escalation changed: re-import the ones you use after updating. Install it whenever it suits you.

@@ -9,6 +9,7 @@ import pytest
 from custom_components.aegis_ajax.api.models import Device, Room
 from custom_components.aegis_ajax.const import DOMAIN, DeviceState
 from custom_components.aegis_ajax.entity import (
+    _MODEL_OVERRIDES,
     async_get_registered_device,
     build_device_info,
     via_device_fields,
@@ -160,9 +161,30 @@ class TestBuildDeviceInfo:
         info = build_device_info(_make_device(device_type="motion_protect_outdoor"))
         assert info["model"] == "Motion Protect Outdoor"
 
-    def test_en54_heat_smoke_detector_shows_its_product_name(self) -> None:
-        info = build_device_info(_make_device(device_type="en54_hs"))
-        assert info["model"] == "EN54 FireProtect (Heat/Smoke) Jeweller"
+    @pytest.mark.parametrize(
+        ("device_type", "model"),
+        [
+            ("en54_hs", "EN54 FireProtect (Heat/Smoke) Jeweller"),
+            ("en54_s", "EN54 FireProtect (Smoke) Jeweller"),
+            ("en54_s_a", "EN54 FireProtect (Smoke/Sounder) Jeweller"),
+            ("en54_a", "EN54 FireProtect (Sounder) Jeweller"),
+            ("range_extender_2_fire", "EN54 Fire ReX Jeweller"),
+            ("hub_fire", "EN54 Fire Hub Jeweller"),
+            ("leak_protect", "LeaksProtect Jeweller"),
+            ("switch_base_mcp_fire", "ManualCallPoint (Red) Jeweller"),
+        ],
+    )
+    def test_model_is_the_product_name_of_the_ajax_app(self, device_type: str, model: str) -> None:
+        # #742, #761
+        assert build_device_info(_make_device(device_type=device_type))["model"] == model
+
+    def test_every_model_override_is_a_real_device_type(self) -> None:
+        # A typo in a key would silently keep the title-cased name.
+        from systems.ajax.api.ecosystem.v2.hubsvc.commonmodels import object_type_pb2
+
+        families = {field.name for field in object_type_pb2.ObjectType.DESCRIPTOR.fields}
+        families.add("video_edge_nvr")
+        assert set(_MODEL_OVERRIDES) <= families
 
     def test_sw_version_set_from_firmware_version(self) -> None:
         info = build_device_info(
