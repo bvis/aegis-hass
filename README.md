@@ -270,6 +270,7 @@ You can type any custom label during setup if yours is not listed.
 | Combi | CombiProtect, CombiProtect S, CombiProtect Fibra | Motion, glass break, tamper, battery |
 | Fire/Smoke | FireProtect, FireProtect Plus, FireProtect 2 (all sub-models — heat-only `*hrb`/`*hsb`, CO-only `*crb`/`*csb`, multi-sensor `*hcrb`/`*hcsb`, AC-powered `*_ac`, UL-listed `*_ul`) | Smoke, steam (FireProtect 2 only — chamber discriminator), CO, high temperature, tamper, battery — sub-models without a given sensor expose only the relevant entity |
 | EN54 fire detectors | EN54 FireProtect (Heat/Smoke) and the other EN54 heat and smoke models | Fire alarm (one sensor for smoke and heat: Ajax does not say which it was), tamper, battery |
+| Manual call points | ManualCallPoint (Red) | Fire alarm (on while pressed, not confirmed on real hardware yet, see [#760](https://github.com/bvis/aegis-hass/issues/760)), tamper, battery |
 | Water Leak | LeaksProtect | Leak detected, tamper, battery |
 | Air Quality | LifeQuality | Temperature (°C), humidity (%), CO₂ (ppm), battery, signal |
 | Relays/Switches | Relay, WallSwitch, Socket (and outlet variants), Transmitter Fibra with two relays | On/off per channel (on the Transmitter Fibra with two relays, four switches *Channel 1* to *Channel 4*, one per output; which channel is which relay isn't confirmed yet, see [#600](https://github.com/bvis/aegis-hass/issues/600)); electrical readings (current, voltage, energy) across the WallSwitch / Socket family. Power is exposed as a direct reading on the Outlet Type E / F family (the firmware reports it natively) and as a derived `current × voltage` reading on the WallSwitch family. The dry-contact Relay switches a potential-free contact and has no load metering — its Voltage sensor reports the module's own supply voltage (~12 V on a 12 V PSU), and Current / Energy read 0 by design. |
@@ -728,7 +729,7 @@ The alarm panel shows the same name as **changed by** after an arm or disarm (th
 - **Vibration** — vibration/shock detection (DoorProtect Plus). Turns on for 30 s when the push arrives, so it needs push notifications set up
 - **Tilt** — accelerometer tilt / device removed from wall (DoorProtect Plus family). Same as Vibration: on for 30 s per push
 - **Steam** — chamber-level steam vs. smoke discriminator (FireProtect 2 with smoke chamber). Lets automations distinguish a real fire from cooking/shower steam false positives
-- **Fire alarm** — an EN54 heat or smoke detector is in alarm
+- **Fire alarm** — an EN54 heat or smoke detector is in alarm, or a red ManualCallPoint is pressed
 - **External contact alert** — triggered state of an externally wired contact (e.g. reed switch on a window) connected to a DoorProtect's input terminals; toggles open/closed
 - **External contact fault** — circuit-fault indicator for the same external wiring (cable disconnect or short)
 - **Wire input alert** — triggered state of a third-party sensor wired into a MultiTransmitter or a Hub Hybrid wire input. Exposes an `alarm_type` attribute reflecting the category Ajax assigned to that input (intrusion, fire, glass_break, vibration, etc.). Available on the `wire_input`, `wire_input_mt`, `wire_input_rs` and `transmitter` device types

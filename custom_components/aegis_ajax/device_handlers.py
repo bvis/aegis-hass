@@ -306,6 +306,12 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
         ),
         ("fire_alarm_fp", "tamper"),
     ),
+    # Red manual call point (#760). Not confirmed yet which status it raises when
+    # pressed: see `_FIRE_ALARM_SOURCES` in binary_sensor.py.
+    StaticDeviceHandler(
+        ("switch_base_mcp_fire",),
+        ("fire_alarm_fp", "tamper"),
+    ),
     # LeakProtect
     StaticDeviceHandler(
         ("leak_protect",),

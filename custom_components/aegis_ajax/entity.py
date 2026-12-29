@@ -87,11 +87,25 @@ def async_get_registered_device(
 
 
 # device_type → model display overrides for names `.title()` mangles
-# (acronyms, or a family name that says little: "En54 Hs"). Everything else
-# keeps the generic title-cased fallback.
+# (acronyms, or a family name that says little: "En54 Hs"). The Jeweller names
+# are the ones the Ajax app shows (#742, #761). Everything else keeps the
+# generic title-cased fallback.
 _MODEL_OVERRIDES: dict[str, str] = {
     "video_edge_nvr": "Video Edge NVR",
+    "en54_a": "EN54 FireProtect (Sounder) Jeweller",
+    "en54_h": "EN54 FireProtect (Heat) Jeweller",
+    "en54_h_a": "EN54 FireProtect (Heat/Sounder) Jeweller",
     "en54_hs": "EN54 FireProtect (Heat/Smoke) Jeweller",
+    "en54_s": "EN54 FireProtect (Smoke) Jeweller",
+    "en54_s_a": "EN54 FireProtect (Smoke/Sounder) Jeweller",
+    "hub_fire": "EN54 Fire Hub Jeweller",
+    "leak_protect": "LeaksProtect Jeweller",
+    "range_extender_2_fire": "EN54 Fire ReX Jeweller",
+    "switch_base_mcp_fire": "ManualCallPoint (Red) Jeweller",
+    "switch_base_mcp_fire_local": "ManualCallPoint (Blue) Jeweller",
+    "switch_base_mcp_scenario_green": "ManualCallPoint (Green) Jeweller",
+    "switch_base_mcp_scenario_white": "ManualCallPoint (White) Jeweller",
+    "switch_base_mcp_scenario_yellow": "ManualCallPoint (Yellow) Jeweller",
 }
 
 
