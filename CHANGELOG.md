@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **No rush:** the red ManualCallPoint gets a Fire alarm sensor, and the EN54 fire devices show their product names. Install it whenever it suits you.
 
 ### Added
+- **DualCurtain Outdoor.** Each detector now reports its internal temperature in Home Assistant. Verified on two units against the Ajax app.
 - **ManualCallPoint (Red) Jeweller (#760).** It gets a Fire alarm sensor that turns on when the call point is pressed, and a tamper sensor. Not confirmed on a real one yet. Thanks @JPromi for the diagnostics.
 
 ### Changed

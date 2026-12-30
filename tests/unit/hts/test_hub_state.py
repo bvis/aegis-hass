@@ -861,6 +861,8 @@ _CONFIRMED_HTS_TEMPERATURE_SAMPLES: dict[str, tuple[bytes, float]] = {
 # family up into the dict above.
 _INFERRED_HTS_TEMPERATURE_FAMILIES: frozenset[str] = frozenset(
     {
+        # Two DualCurtain Outdoor units matched the app at 9 °C. No raw capture.
+        "dual_curtain_outdoor",
         "street_siren_double_deck",
         "street_siren_s_double_deck",
         "street_siren_double_deck_fibra",
@@ -927,6 +929,12 @@ class TestParseDeviceTemperatureC:
             is None
         )
 
+    def test_dual_curtain_outdoor_temperature(self) -> None:
+        # Synthetic input for the reading observed on both detectors.
+        kv = {DEVICE_KEY_TEMPERATURE_C: b"\x09"}
+        assert parse_device_temperature_c("dual_curtain_outdoor", kv) == 9.0
+        assert parse_device_temperature_c("dual_curtain_outdoor", {}) is None
+
     def test_missing_subkey_returns_none(self) -> None:
         assert parse_device_temperature_c("motion_protect_curtain_outdoor_plus", {}) is None
 
@@ -943,6 +951,7 @@ class TestParseDeviceTemperatureC:
         for device_type in (
             "motion_protect_curtain_outdoor_plus",
             "motion_protect_curtain_outdoor_base",
+            "dual_curtain_outdoor",
             "motion_protect_outdoor",
             "motion_cam_outdoor_phod",
             "street_siren",

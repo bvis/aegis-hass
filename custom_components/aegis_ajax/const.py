@@ -207,6 +207,7 @@ HUB_DEVICE_TEMPERATURE_DEVICE_TYPES = frozenset(
         "home_siren_s",
         "home_siren_fibra",
         "motion_protect_curtain_outdoor_base",
+        "dual_curtain_outdoor",
         "motion_protect_curtain_outdoor_mini",
         "motion_protect_curtain_outdoor_plus",
         "motion_protect_outdoor",

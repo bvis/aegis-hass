@@ -376,6 +376,7 @@ HTS_TEMPERATURE_DEVICE_TYPES: frozenset[str] = frozenset(
     {
         "motion_protect_curtain_outdoor_plus",
         "motion_protect_curtain_outdoor_base",
+        "dual_curtain_outdoor",
         # MotionProtect Outdoor (#269). No temperature on the light stream; a
         # reporter's STATUS_BODY capture showed 0x02 with plausible ambient
         # values on every candidate row (26–29 °C in July), matching the
