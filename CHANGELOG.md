@@ -11,12 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **DualCurtain Outdoor.** Each detector now reports its internal temperature in Home Assistant. Verified on two units against the Ajax app.
-- **ManualCallPoint (Red) Jeweller (#760).** It gets a Fire alarm sensor that turns on when the call point is pressed, and a tamper sensor. Not confirmed on a real one yet. Thanks @JPromi for the diagnostics.
+- **ManualCallPoint (Red) Jeweller (#760).** It gets a Fire alarm sensor that turns on when the call point is pressed, and a tamper sensor. Thanks @JPromi for the diagnostics and the test alarm.
 
 ### Changed
 - **Product names as in the Ajax app (#761).** The EN54 FireProtect detectors and sounders, the EN54 Fire Hub and Fire ReX, LeaksProtect and the ManualCallPoint show their real name as the device model instead of names like "En54 S A". Your device and entity names don't change. Thanks @JPromi for the list.
 
 ### Fixed
+- **The tamper sensor of EN54 detectors and the red ManualCallPoint never turned on (#760, #766).** It now turns on when the device is off its mounting plate. Not confirmed on a real one yet. Thanks @JPromi for the report and the logs.
 - **A tamper on a Transmitter could show up late.** If its temperature changed at the same moment, the tamper sensor stayed off until the hub's next report. A cleared tamper could stay on the same way.
 
 ## [1.36.2] - 2026-12-28

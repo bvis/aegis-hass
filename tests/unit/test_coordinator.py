@@ -16,6 +16,8 @@ import pytest
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from homeassistant.core import HomeAssistant
 
 from custom_components.aegis_ajax.api.hts.hub_state import HubNetworkState
@@ -38,6 +40,7 @@ from custom_components.aegis_ajax.const import (
     SecurityState,
 )
 from custom_components.aegis_ajax.coordinator import _HTS_SPACE_CONTROL_GATING_KEYS
+from custom_components.aegis_ajax.device_handlers import is_tampered
 
 
 def _make_space(space_id: str = "s1") -> Space:
@@ -3793,6 +3796,60 @@ class TestHtsCaseTamperRouting:
         coordinator._handle_devices_snapshot([self._make_device()])
 
         assert coordinator.devices["003AE89B"].statuses["tamper"] is True
+
+
+class TestEn54Tamper:
+    """An EN54 device off its mounting plate raises the hub's tamper keys and
+    `en54_fault` (#760, #766). Five intact detectors held the keys at `01`."""
+
+    KEYS_ON = {0x04: b"\x01", 0x0F: b"\x01"}
+    KEYS_OFF = {0x04: b"\x00", 0x0F: b"\x00"}
+
+    @staticmethod
+    def _setup(device_type: str) -> tuple[Any, Callable[[], Device]]:
+        coordinator = _make_coordinator()
+        coordinator.async_set_updated_data = MagicMock()
+        coordinator.devices["d1"] = replace(_make_device("d1"), device_type=device_type)
+        return coordinator, lambda: coordinator.devices["d1"]
+
+    @pytest.mark.parametrize("device_type", ["switch_base_mcp_fire", "en54_hs", "en54_s"])
+    @pytest.mark.parametrize("keys_first", [True, False])
+    def test_off_the_plate_and_back(self, device_type: str, keys_first: bool) -> None:
+        coordinator, device = self._setup(device_type)
+        steps = [
+            lambda: coordinator._on_hts_device_kv("hub", "d1", self.KEYS_ON),
+            lambda: coordinator._handle_status_update("d1", "en54_fault", {"op": 2}),
+        ]
+        for step in steps if keys_first else reversed(steps):
+            assert not is_tampered(device())
+            step()
+        assert is_tampered(device())
+
+        coordinator._handle_devices_snapshot(
+            [replace(_make_device("d1", {"en54_fault": True}), device_type=device_type)]
+        )
+        assert is_tampered(device())
+
+        coordinator._on_hts_device_kv("hub", "d1", self.KEYS_OFF)
+        assert not is_tampered(device())
+
+    def test_the_keys_alone_are_not_a_tamper(self) -> None:
+        coordinator, device = self._setup("en54_s")
+        coordinator._on_hts_device_kv("hub", "d1", self.KEYS_ON)
+        coordinator._handle_devices_snapshot([replace(_make_device("d1"), device_type="en54_s")])
+        assert not is_tampered(device())
+
+    def test_the_fault_alone_is_not_a_tamper(self) -> None:
+        coordinator, device = self._setup("en54_hs")
+        coordinator._on_hts_device_kv("hub", "d1", self.KEYS_OFF)
+        coordinator._handle_status_update("d1", "en54_fault", {"op": 2})
+        assert not is_tampered(device())
+
+    def test_other_families_do_not_read_the_pair(self) -> None:
+        coordinator, device = self._setup("motion_protect")
+        coordinator._on_hts_device_kv("hub", "d1", self.KEYS_ON)
+        coordinator._handle_status_update("d1", "en54_fault", {"op": 2})
+        assert not is_tampered(device())
 
 
 class TestHtsContactState:

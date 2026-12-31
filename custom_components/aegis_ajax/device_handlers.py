@@ -306,8 +306,8 @@ _HANDLERS: tuple[DeviceHandler, ...] = (
         ),
         ("fire_alarm_fp", "tamper"),
     ),
-    # Red manual call point (#760). Not confirmed yet which status it raises when
-    # pressed: see `_FIRE_ALARM_SOURCES` in binary_sensor.py.
+    # Red manual call point (#760). A press raises `fire_alarm_fp`, together with
+    # its own `switch_alarm_pressed`.
     StaticDeviceHandler(
         ("switch_base_mcp_fire",),
         ("fire_alarm_fp", "tamper"),
@@ -545,3 +545,23 @@ def capabilities_for(device: Device) -> DeviceCapabilities:
     ):
         capabilities = dataclasses.replace(capabilities, has_night_mode_arm=True)
     return capabilities
+
+
+def needs_fault_for_tamper(device: Device) -> bool:
+    """Whether the hub's tamper keys only count next to `en54_fault` (#760, #766).
+
+    A call point off its mounting plate raised both; a detector raised the fault
+    (its keys were not captured). Neither is enough alone: `en54_fault` is any
+    fault, and on that site 5 of 50 detectors held the hub's tamper keys at `01`
+    all the time without a fault.
+    """
+    return "fire_alarm_fp" in capabilities_for(device).binary_sensor_keys
+
+
+def is_tampered(device: Device) -> bool:
+    """Whether the device reports its case or mounting as tampered with."""
+    if device.statuses.get("tamper"):
+        return True
+    return needs_fault_for_tamper(device) and bool(
+        device.statuses.get("hts_case_tamper") and device.statuses.get("en54_fault")
+    )

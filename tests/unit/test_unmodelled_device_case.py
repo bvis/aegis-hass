@@ -198,10 +198,9 @@ class TestFamilyOrReadingNewerThanOurDefinitions:
         assert device is not None
         assert device.statuses.get("fire_alarm_fp") is in_alarm
 
-    @pytest.mark.parametrize("reading", [20, 57, None])
+    @pytest.mark.parametrize("reading", [20, None])
     def test_a_manual_call_point_press_turns_its_fire_alarm_on(self, reading: int | None) -> None:
-        # #760: 155 is the red call point. It may answer with `fire_alarm_fp` (20)
-        # or `switch_alarm_pressed` (57); both must reach the same sensor.
+        # #760: 155 is the red call point; a press raises `fire_alarm_fp` (20).
         device = DevicesApi.parse_device(self._light_device(family=155, reading=reading))
 
         assert device is not None
