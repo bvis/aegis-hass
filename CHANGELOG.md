@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Product names as in the Ajax app (#761).** The EN54 FireProtect detectors and sounders, the EN54 Fire Hub and Fire ReX, LeaksProtect and the ManualCallPoint show their real name as the device model instead of names like "En54 S A". Your device and entity names don't change. Thanks @JPromi for the list.
 
+### Fixed
+- **A tamper on a Transmitter could show up late.** If its temperature changed at the same moment, the tamper sensor stayed off until the hub's next report. A cleared tamper could stay on the same way.
+
 ## [1.36.2] - 2026-12-28
 
 **No rush:** the hub's monitoring-station sensor now follows the hub in real time, the EN54 FireProtect (Heat/Smoke) detector is recognised, and the empty Aegis labels get their entities. Every blueprint except Connectivity Loss Escalation changed: re-import the ones you use after updating. Install it whenever it suits you.

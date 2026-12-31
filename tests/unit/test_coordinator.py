@@ -5969,6 +5969,19 @@ class TestHtsDeviceTemperature:
         assert coordinator.devices["d1"].statuses["temperature"] == 26.0
         coordinator.async_set_updated_data.assert_called_once()
 
+    def test_tamper_in_the_same_row_survives_a_temperature_change(self) -> None:
+        coordinator = self._coordinator_with_device("transmitter", statuses={"temperature": 8.0})
+        coordinator._on_hts_device_kv("hub-1", "d1", {0x02: b"\x09", 0x04: b"\x01"})
+        assert coordinator.devices["d1"].statuses["temperature"] == 9.0
+        assert coordinator.devices["d1"].statuses["tamper"] is True
+
+    def test_cleared_tamper_stays_cleared_on_a_temperature_change(self) -> None:
+        coordinator = self._coordinator_with_device(
+            "transmitter", statuses={"temperature": 8.0, "tamper": True, "hts_case_tamper": True}
+        )
+        coordinator._on_hts_device_kv("hub-1", "d1", {0x02: b"\x09", 0x04: b"\x00", 0x0F: b"\x00"})
+        assert coordinator.devices["d1"].statuses == {"temperature": 9.0}
+
     def test_unchanged_0x02_is_noop(self) -> None:
         # An identical 0x02 (re-reported on every STATUS_BODY probe) must not
         # churn listeners.
