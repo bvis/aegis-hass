@@ -2944,6 +2944,9 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             parse_device_temperature_c,
         )
 
+        # An earlier handler of the same row may have replaced the device (a
+        # tamper, a lifted bypass); merging into the caller's copy undoes that.
+        device = self.devices.get(device_id_hex, device)
         if not capabilities_for(device).has_hts_temperature:
             return False
         temperature = parse_device_temperature_c(device.device_type, kv)
