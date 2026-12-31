@@ -29,6 +29,7 @@ from custom_components.aegis_ajax.const import (
 )
 from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
 from custom_components.aegis_ajax.delay_states import DelayKind
+from custom_components.aegis_ajax.device_handlers import is_tampered
 from custom_components.aegis_ajax.entity import build_device_info
 
 if TYPE_CHECKING:
@@ -317,7 +318,7 @@ class _AjaxAlarmPanelBase(CoordinatorEntity[AjaxCobrandedCoordinator], AlarmCont
                 issues.append(f"{device.name}: {self._issue_label('low_battery')}")
             if device.statuses.get("door_opened"):
                 issues.append(f"{device.name}: {self._issue_label('open')}")
-            if device.statuses.get("tamper"):
+            if is_tampered(device):
                 issues.append(f"{device.name}: {self._issue_label('tamper')}")
         return "; ".join(issues[:5]) if issues else ""
 

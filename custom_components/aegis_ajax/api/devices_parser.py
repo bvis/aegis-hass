@@ -370,6 +370,8 @@ def _parse_statuses(statuses: Any) -> dict[str, Any]:  # noqa: ANN401
             result["fire_alarm_fp"] = True
         elif which == "switch_alarm_pressed":
             result["switch_alarm_pressed"] = True
+        elif which == "en54_fault":
+            result["en54_fault"] = True
         elif which == "leak_detected":
             result["leak_detected"] = True
         elif which == "glass_break_detected":

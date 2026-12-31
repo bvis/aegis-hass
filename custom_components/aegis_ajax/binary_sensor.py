@@ -15,7 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from custom_components.aegis_ajax.const import DOMAIN, MANUFACTURER, SIGNAL_NEW_DEVICE
 from custom_components.aegis_ajax.coordinator import AjaxCobrandedCoordinator
-from custom_components.aegis_ajax.device_handlers import capabilities_for
+from custom_components.aegis_ajax.device_handlers import capabilities_for, is_tampered
 from custom_components.aegis_ajax.entity import (
     build_device_info,
     make_device_info,
@@ -42,11 +42,6 @@ class BinarySensorTypeInfo:
     entity_category: EntityCategory | None = None
     enabled_default: bool = True
 
-
-# #760: a manual call point may report the press as its own status instead of
-# the detectors' `fire_alarm_fp`. Kept apart in `statuses`, so the diagnostics
-# show which one arrived.
-_FIRE_ALARM_SOURCES = ("fire_alarm_fp", "switch_alarm_pressed")
 
 BINARY_SENSOR_TYPES: dict[str, BinarySensorTypeInfo] = {
     "door_opened": BinarySensorTypeInfo(BinarySensorDeviceClass.DOOR),
@@ -297,8 +292,8 @@ class AjaxBinarySensor(CoordinatorEntity[AjaxCobrandedCoordinator], BinarySensor
             return any(
                 bool(device.statuses.get(source, False)) for source in _WIRE_INPUT_ALERT_SOURCES
             )
-        if self._status_key == "fire_alarm_fp":
-            return any(device.statuses.get(source) for source in _FIRE_ALARM_SOURCES)
+        if self._status_key == "tamper":
+            return is_tampered(device)
         return bool(device.statuses.get(self._status_key, False))
 
     @property

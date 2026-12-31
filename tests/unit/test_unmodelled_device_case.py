@@ -9,6 +9,7 @@ are indistinguishable. The retained wire field number tells them apart.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
@@ -21,6 +22,7 @@ from custom_components.aegis_ajax.api.devices_parser import (  # noqa: E402
     unmodelled_device_case_numbers,
 )
 from custom_components.aegis_ajax.binary_sensor import AjaxBinarySensor  # noqa: E402
+from custom_components.aegis_ajax.device_handlers import is_tampered  # noqa: E402
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -198,10 +200,9 @@ class TestFamilyOrReadingNewerThanOurDefinitions:
         assert device is not None
         assert device.statuses.get("fire_alarm_fp") is in_alarm
 
-    @pytest.mark.parametrize("reading", [20, 57, None])
+    @pytest.mark.parametrize("reading", [20, None])
     def test_a_manual_call_point_press_turns_its_fire_alarm_on(self, reading: int | None) -> None:
-        # #760: 155 is the red call point. It may answer with `fire_alarm_fp` (20)
-        # or `switch_alarm_pressed` (57); both must reach the same sensor.
+        # #760: 155 is the red call point; a press raises `fire_alarm_fp` (20).
         device = DevicesApi.parse_device(self._light_device(family=155, reading=reading))
 
         assert device is not None
@@ -211,6 +212,21 @@ class TestFamilyOrReadingNewerThanOurDefinitions:
             coordinator=coordinator, device_id=device.id, status_key="fire_alarm_fp"
         )
         assert sensor.is_on is (reading is not None)
+
+    @pytest.mark.parametrize("family", [155, 256])
+    def test_a_full_device_read_keeps_an_en54_tamper(self, family: int) -> None:
+        # #766: 79 is `en54_fault`. A read that dropped it would clear the tamper
+        # of a device still off its plate; one without it must clear it.
+        off_plate = DevicesApi.parse_device(self._light_device(family=family, reading=79))
+        back = DevicesApi.parse_device(self._light_device(family=family))
+
+        assert off_plate is not None
+        assert back is not None
+        for device, tampered in ((off_plate, True), (back, False)):
+            assert (
+                is_tampered(replace(device, statuses={**device.statuses, "hts_case_tamper": True}))
+                is tampered
+            )
 
     def test_an_unknown_reading_keeps_its_number(self) -> None:
         device = DevicesApi.parse_device(self._light_device(reading=self.NEW))

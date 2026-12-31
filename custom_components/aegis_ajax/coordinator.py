@@ -95,7 +95,7 @@ from custom_components.aegis_ajax.delay_states import (
     parse_arm_delays,
 )
 from custom_components.aegis_ajax.device_cache import BatteryDeltaShapes, DevicesCache
-from custom_components.aegis_ajax.device_handlers import capabilities_for
+from custom_components.aegis_ajax.device_handlers import capabilities_for, needs_fault_for_tamper
 from custom_components.aegis_ajax.entity import async_get_registered_device
 from custom_components.aegis_ajax.monitoring_companies import MonitoringCompaniesStore
 from custom_components.aegis_ajax.photo_storage import (
@@ -2772,7 +2772,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> None:
         """Route the HTS case-tamper keys onto the shared `tamper` status (#339).
 
-        Only for the families in `_HTS_TAMPER_ROUTED_DEVICE_TYPES` (#406) —
+        Only for the families in `_HTS_TAMPER_ROUTED_DEVICE_TYPES` (#406), and
+        for EN54 devices as a marker that needs a fault next to it (#766) —
         elsewhere the keys carry something else and the probe is the whole
         contribution. Within those, either key reading `01` means tampered
         and both reading `00` means intact. Any other value is ignored: only
@@ -2807,7 +2808,8 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             {f"0x{key:02X}": value.hex() for key, value in present.items()},
             device.statuses.get("tamper"),
         )
-        if device.device_type not in _HTS_TAMPER_ROUTED_DEVICE_TYPES:
+        only_with_fault = needs_fault_for_tamper(device)
+        if device.device_type not in _HTS_TAMPER_ROUTED_DEVICE_TYPES and not only_with_fault:
             # Not routed — but an earlier version may have left an HTS-sourced
             # tamper on this device, and `self.devices` is restored from a
             # persisted cache, so it survives every restart. Withdrawing it here
@@ -2822,7 +2824,14 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         tampered = any(states)
 
-        if tampered:
+        if tampered and only_with_fault:
+            # Only the marker: `is_tampered` pairs it with the fault, which
+            # arrives on the other stream, before or after this. A `tamper` that
+            # 1.15.0 cached from the keys alone goes away here.
+            statuses = {**_without_hts_case_tamper(device.statuses), _HTS_CASE_TAMPER_KEY: True}
+            if statuses == device.statuses:
+                return
+        elif tampered:
             if device.statuses.get(_HTS_CASE_TAMPER_KEY) and device.statuses.get("tamper"):
                 return  # unchanged value re-reported on the routine refresh
             statuses = {**device.statuses, "tamper": True, _HTS_CASE_TAMPER_KEY: True}
@@ -3888,6 +3897,16 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # that forward would re-raise, every snapshot, a tamper nothing can
             # withdraw any more.
             if (
+                existing is not None
+                and existing.statuses.get(_HTS_CASE_TAMPER_KEY)
+                and needs_fault_for_tamper(device)
+            ):
+                from dataclasses import replace as dc_replace  # noqa: PLC0415
+
+                device = dc_replace(
+                    device, statuses={**device.statuses, _HTS_CASE_TAMPER_KEY: True}
+                )
+            elif (
                 existing is not None
                 and existing.statuses.get(_HTS_CASE_TAMPER_KEY)
                 and device.device_type in _HTS_TAMPER_ROUTED_DEVICE_TYPES
