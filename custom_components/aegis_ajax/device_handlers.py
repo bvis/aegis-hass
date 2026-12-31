@@ -553,7 +553,7 @@ def needs_fault_for_tamper(device: Device) -> bool:
     A call point off its mounting plate raised both; a detector raised the fault
     (its keys were not captured). Neither is enough alone: `en54_fault` is any
     fault, and on that site 5 of 50 detectors held the hub's tamper keys at `01`
-    all the time without a fault.
+    all the time, with nothing yet saying they are really off their plate.
     """
     return "fire_alarm_fp" in capabilities_for(device).binary_sensor_keys
 

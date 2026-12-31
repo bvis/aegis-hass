@@ -3800,7 +3800,7 @@ class TestHtsCaseTamperRouting:
 
 class TestEn54Tamper:
     """An EN54 device off its mounting plate raises the hub's tamper keys and
-    `en54_fault` (#760, #766). Five intact detectors held the keys at `01`."""
+    `en54_fault` (#760, #766)."""
 
     KEYS_ON = {0x04: b"\x01", 0x0F: b"\x01"}
     KEYS_OFF = {0x04: b"\x00", 0x0F: b"\x00"}
