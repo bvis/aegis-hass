@@ -2826,10 +2826,11 @@ class AjaxCobrandedCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if tampered and only_with_fault:
             # Only the marker: `is_tampered` pairs it with the fault, which
-            # arrives on the other stream, before or after this.
-            if device.statuses.get(_HTS_CASE_TAMPER_KEY):
+            # arrives on the other stream, before or after this. A `tamper` that
+            # 1.15.0 cached from the keys alone goes away here.
+            statuses = {**_without_hts_case_tamper(device.statuses), _HTS_CASE_TAMPER_KEY: True}
+            if statuses == device.statuses:
                 return
-            statuses = {**device.statuses, _HTS_CASE_TAMPER_KEY: True}
         elif tampered:
             if device.statuses.get(_HTS_CASE_TAMPER_KEY) and device.statuses.get("tamper"):
                 return  # unchanged value re-reported on the routine refresh

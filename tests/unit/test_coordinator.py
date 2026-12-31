@@ -3839,6 +3839,18 @@ class TestEn54Tamper:
         coordinator._handle_devices_snapshot([replace(_make_device("d1"), device_type="en54_s")])
         assert not is_tampered(device())
 
+    def test_a_tamper_cached_from_the_keys_alone_goes_away(self) -> None:
+        coordinator, device = self._setup("en54_s")
+        coordinator.devices["d1"] = replace(
+            device(), statuses={"tamper": True, "hts_case_tamper": True}
+        )
+        coordinator._on_hts_device_kv("hub", "d1", self.KEYS_ON)
+        assert not is_tampered(device())
+
+        coordinator.async_set_updated_data.reset_mock()
+        coordinator._on_hts_device_kv("hub", "d1", self.KEYS_ON)
+        coordinator.async_set_updated_data.assert_not_called()
+
     def test_the_fault_alone_is_not_a_tamper(self) -> None:
         coordinator, device = self._setup("en54_hs")
         coordinator._on_hts_device_kv("hub", "d1", self.KEYS_OFF)
