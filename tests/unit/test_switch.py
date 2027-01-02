@@ -28,7 +28,10 @@ class TestSwitchDeviceTypes:
         assert SWITCH_DEVICE_TYPES["four_channels_relay_fibra"] == 4
 
     def test_every_channel_has_a_name(self) -> None:
-        strings = json.loads(Path("custom_components/aegis_ajax/strings.json").read_text("utf-8"))
+        root = Path(__file__).resolve().parents[2]
+        strings = json.loads(
+            (root / "custom_components/aegis_ajax/strings.json").read_text("utf-8")
+        )
         names = strings["entity"]["switch"]
         for channel in range(1, max(SWITCH_DEVICE_TYPES.values()) + 1):
             assert names[f"channel_{channel}"]["name"] == f"Channel {channel}"
