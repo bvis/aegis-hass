@@ -639,6 +639,12 @@
             "channel_2": {
                 "name": "Канал 2"
             },
+            "channel_3": {
+                "name": "Канал 3"
+            },
+            "channel_4": {
+                "name": "Канал 4"
+            },
             "bypass": {
                 "name": "Обхід"
             },
