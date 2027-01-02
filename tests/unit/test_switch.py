@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -21,6 +23,18 @@ class TestSwitchDeviceTypes:
 
     def test_light_switch_two_gang_has_two_channels(self) -> None:
         assert SWITCH_DEVICE_TYPES["light_switch_two_gang"] == 2
+
+    def test_multirelay_fibra_has_four_channels(self) -> None:
+        assert SWITCH_DEVICE_TYPES["four_channels_relay_fibra"] == 4
+
+    def test_every_channel_has_a_name(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        strings = json.loads(
+            (root / "custom_components/aegis_ajax/strings.json").read_text("utf-8")
+        )
+        names = strings["entity"]["switch"]
+        for channel in range(1, max(SWITCH_DEVICE_TYPES.values()) + 1):
+            assert names[f"channel_{channel}"]["name"] == f"Channel {channel}"
 
     def test_transmitter_fibra_two_relays_has_four_channels(self) -> None:
         assert SWITCH_DEVICE_TYPES["transmitter_fibra_four_channels_two_relays_two_logical"] == 4

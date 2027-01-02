@@ -7,10 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.37.0] - unreleased
 
-**No rush:** the red ManualCallPoint gets a Fire alarm sensor, and the EN54 fire devices show their product names. Install it whenever it suits you.
+**No rush:** the red ManualCallPoint gets a Fire alarm sensor, the MultiRelay Fibra gets its four switches, and the EN54 fire devices show their product names. Install it whenever it suits you.
 
 ### Added
 - **DualCurtain Outdoor.** Each detector now reports its internal temperature in Home Assistant. Verified on two units against the Ajax app.
+- **MultiRelay Fibra (#770).** Each of its four relays gets a switch, Channel 1 to Channel 4. Not confirmed on a real one yet. Thanks @glebchik75 for the report.
 - **ManualCallPoint (Red) Jeweller (#760).** It gets a Fire alarm sensor that turns on when the call point is pressed, and a tamper sensor. Thanks @JPromi for the diagnostics and the test alarm.
 
 ### Changed
@@ -18,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **The tamper sensor of EN54 detectors and the red ManualCallPoint never turned on (#760, #766).** It now turns on when the device is off its mounting plate. Not confirmed on a real one yet. Thanks @JPromi for the report and the logs.
+- **Channels 3 and 4 had no name of their own.** On the Transmitter Fibra with two relays, those two switches only showed the device name.
 - **A tamper on a Transmitter could show up late.** If its temperature changed at the same moment, the tamper sensor stayed off until the hub's next report. A cleared tamper could stay on the same way.
 
 ## [1.36.2] - 2026-12-28

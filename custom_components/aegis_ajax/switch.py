@@ -69,6 +69,7 @@ SWITCH_DEVICE_TYPES: dict[str, int] = {
     # #600: two relays + two logical outputs; which ids are the relays is
     # still unconfirmed, so all four are exposed for the reporter to map.
     "transmitter_fibra_four_channels_two_relays_two_logical": 4,
+    "four_channels_relay_fibra": 4,  # MultiRelay Fibra (#770)
 }
 
 

@@ -98,6 +98,7 @@ _MODEL_OVERRIDES: dict[str, str] = {
     "en54_hs": "EN54 FireProtect (Heat/Smoke) Jeweller",
     "en54_s": "EN54 FireProtect (Smoke) Jeweller",
     "en54_s_a": "EN54 FireProtect (Smoke/Sounder) Jeweller",
+    "four_channels_relay_fibra": "MultiRelay Fibra",
     "hub_fire": "EN54 Fire Hub Jeweller",
     "leak_protect": "LeaksProtect Jeweller",
     "range_extender_2_fire": "EN54 Fire ReX Jeweller",
